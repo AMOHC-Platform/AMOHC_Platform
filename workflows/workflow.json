@@ -1,0 +1,33 @@
+{
+  "name": "fortran-step1-extractor",
+  "description": "Step 1 Antigravity workflow: ingest legacy source into Storage, build $0 Dependency Graph & triage, and run wave-guided Extractor Agent to produce Knowledge Cards.",
+  "entry": "step1_extract_workflow.py",
+  "argsSchema": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "enum": ["local_path", "git_url", "snippet"],
+        "default": "local_path"
+      },
+      "location": {
+        "type": "string",
+        "default": "benchmarks",
+        "description": "Local folder path or GitLab/GitHub URL"
+      },
+      "branch": { "type": "string" },
+      "filename": { "type": "string", "default": "snippet.f90" },
+      "code": { "type": "string", "default": "" },
+      "max_ai_units": {
+        "type": "integer",
+        "default": 20,
+        "description": "Max core units sent to LLM fan-out; remaining units still receive deterministic Knowledge Cards."
+      },
+      "model_tier": {
+        "type": "string",
+        "enum": ["inherit", "flash", "pro"],
+        "default": "flash"
+      }
+    }
+  }
+}

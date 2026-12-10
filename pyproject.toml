@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "f2jax"
+version = "0.1.0"
+description = "Step 1 Legacy HPC Source Storage, Dependency Graph, and Knowledge Extractor Agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.10.0",
+  "fastapi>=0.115.0",
+  "uvicorn>=0.32.0",
+  "httpx>=0.27.0",
+]
+
+[project.scripts]
+f2jax = "f2jax.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
