@@ -1,33 +1,39 @@
-# Step 1 — Legacy HPC Source Storage, Dependency Graph & Knowledge Extractor
+# AMOHC Platform
 
-Clean implementation of **Step 1** only:
+An agentic workflow workspace for converting legacy high-performance computing (HPC) codebases into modern code while keeping math, behavior, and results verified step by step.
 
-```text
-[User] -> [App (Web UI / CLI)] -> [Storage (storage/jobs/<job_id>/)]
-                                        │
-                  ┌─────────────────────┴──────────────────────┐
-                  ▼                                            ▼
-      🔑 Dependency Graph ($0)                         Extractor Agent
-   (Files, Triage, #ifdef, Libs,                  (Walks Wave 0 -> Wave N
-      Call Graph, Waves)                         using Graph + Docs -> Knowledge Cards)
-```
+Designed to be used inside agentic tools such as Google Antigravity or Claude Code, where the tool handles model execution and agents follow structured rules, skills, and verification scripts.
 
-## Quickstart
+## What We Are Building
+Instead of asking an AI to rewrite an entire legacy codebase in one go, we are building a structured environment where AI agents can:
+1. Follow shared rules and reusable step-by-step skills.
+2. Work on small pieces of legacy code without modifying original sources in place.
+3. Run automated checks to verify math, outputs, and behavior against a baseline.
+4. Iterate on failures before a human reviews and approves the result.
 
-```powershell
-$env:PYTHONPATH = "src"
+## Where to Start (Home Base)
+Whenever you open this repository, start here and follow the current stage:
 
-# 1. Start the Step 1 Web UI
-python -m f2jax.cli serve --host 127.0.0.1 --port 8000
+- **Current branch:** `clean-start`
+- **Current stage:** Stage 1 — Clean slate & pick one small sample program to test
 
-# 2. Or extract directly from CLI (local folder or GitLab URL)
-python -m f2jax.cli extract benchmarks
-python -m f2jax.cli extract https://gitlab.mpcdf.mpg.de/mjr/nscouette --git
-```
+## How We Process Work (One Loop at a Time)
+We do not build everything at once. Every cycle follows four simple steps:
+1. **Pick one small legacy example** and see how it runs today.
+2. **Record its baseline results** so we know what "correct" looks like.
+3. **Add rules, skills, and checks**, then let the agent convert that single example and verify it.
+4. **Review together**, commit what works, and repeat on the next example.
 
-## Running Tests
+## Using Your Own Legacy Codebase
+Because every legacy codebase and domain is different, do not append codebase-specific notes or rules into global instruction files:
+- Keep global rules and reusable skills focused on general workflow safety and verification.
+- Keep user- or codebase-specific settings (such as source paths, build/run commands, test inputs, and tolerances) isolated in per-target or local config files.
 
-```powershell
-$env:PYTHONPATH = "src"
-python -m unittest discover -s tests -v
-```
+## Planned Layout (Added Gradually as Needed)
+As we complete each step, we will add only what we need next:
+- `legacy/` — Original code (kept untouched as reference)
+- `modern/` — Newly converted code
+- `tests/` — Baseline/reference outputs and test inputs
+- `tools/` — Scripts that check math/results or map code
+- `AGENTS.md` — Global rules the AI agent must always follow
+- `.agents/skills/` — Reusable step-by-step instructions for specific tasks like porting code

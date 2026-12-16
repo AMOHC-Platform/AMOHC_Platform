@@ -1,7 +1,0 @@
-C     Shared grid and diagnostic parameters for 2D heat diffusion
-      INTEGER NXMAX, NYMAX
-      PARAMETER (NXMAX = 64, NYMAX = 64)
-      DOUBLE PRECISION DX, DY, DT, ALPHA, TOTAL_HEAT
-      INTEGER NX, NY, NSTEPS, STEP_COUNT
-      COMMON /GRID/ DX, DY, DT, ALPHA, NX, NY, NSTEPS
-      COMMON /DIAG/ TOTAL_HEAT, STEP_COUNT

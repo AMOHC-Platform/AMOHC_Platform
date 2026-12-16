@@ -1,0 +1,19 @@
+# Codebase Connector Configuration
+# Copy this file for your project and fill in only what applies to your setup.
+
+project:
+  name: ""                 # Short name for this legacy codebase (e.g., ocean_solver)
+  legacy_path: ""          # Path to your existing legacy source code (local or external path)
+  modern_output_path: ""   # Where the agent should write converted code
+  target_language: ""      # Desired output language/runtime (e.g., python, c, cpp, rust, julia)
+
+execution:
+  build_cmd: ""            # Optional: command to compile/build the legacy or modern code (leave blank if interpreted)
+  legacy_run_cmd: ""       # Command that runs the original legacy code and prints/writes results
+  modern_run_cmd: ""       # Command that runs the converted modern code and prints/writes results
+
+verification:
+  golden_output_path: ""   # Path to reference/baseline output file or test input
+  tolerance: 1e-6          # Acceptable numerical difference between baseline and new output
+
+notes: ""                  # Optional: project-specific context (keep here, not in global docs)
