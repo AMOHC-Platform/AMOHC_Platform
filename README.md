@@ -37,3 +37,21 @@ As we complete each step, we will add only what we need next:
 - `tools/` — Scripts that check math/results or map code
 - `AGENTS.md` — Global rules the AI agent must always follow
 - `.agents/skills/` — Reusable step-by-step instructions for specific tasks like porting code
+
+## Local Dev Setup
+1. **Python test tools (`pytest`):**
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+   .\.venv\Scripts\python.exe -m pytest
+   ```
+   *(On macOS/Linux, replace `.\.venv\Scripts\python.exe` with `.venv/bin/python`.)*
+
+2. **C compiler (`gcc` on Windows):**
+   ```powershell
+   # Option A (WinLibs via winget):
+   winget install BrechtSanders.WinLibs.POSIX.UCRT
+   # Option B (WSL Ubuntu): wsl sudo apt update && sudo apt install -y gcc
+   gcc --version
+   ```
+   *(If using MSYS2 UCRT64, ensure `C:\msys64\ucrt64\bin` is on your `PATH`.)*
