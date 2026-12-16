@@ -14,7 +14,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 ## Where to Start (Home Base)
 Whenever you open this repository, start here and follow the current stage:
 
-- **Current branch:** `clean-start`
+- **Current branch:** `main` (`clean-start` is merged into `main`)
 - **Current stage:** Stage 1 — Clean slate & pick one small sample program to test
 
 ## How We Process Work (One Loop at a Time)

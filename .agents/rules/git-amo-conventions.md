@@ -10,8 +10,8 @@ Follow these rules on **every** task in this repository:
 * **Always check Linear first:** Before writing code or creating a branch for `AMO-<number>`, call Linear `get_issue` on `AMO-<number>` and inspect:
   1. **Assignee:** Confirm it belongs to the current developer (`Nikhil Chakravarthy` or `Chandra Kanth`).
   2. **`blockedBy` / Dependencies:** Check the status of every blocking ticket.
-* **Stop if blocked:** If **any** prerequisite ticket is not **`Done`** (and merged into `clean-start`), **do NOT start the ticket**. Explain which prerequisite ticket(s) must finish first, and recommend the next unblocked ticket for that person.
-* **Move status cleanly:** Only move a ticket to **`In Progress`** once all prerequisites are `Done` and you have pulled the latest `clean-start`.
+* **Stop if blocked:** If **any** prerequisite ticket is not **`Done`** (and merged into `main`), **do NOT start the ticket**. Explain which prerequisite ticket(s) must finish first, and recommend the next unblocked ticket for that person.
+* **Move status cleanly:** Only move a ticket to **`In Progress`** once all prerequisites are `Done` and you have pulled the latest `main`.
 
 ### Execution Order & Prerequisites Map
 * **Milestone 1 (First Routine + Planted Bug):**
@@ -45,8 +45,8 @@ Follow these rules on **every** task in this repository:
 * **Always change branches before editing files:** Check your current branch (`git branch --show-current`). Before starting a new ticket, switch to the base branch, pull latest changes, and create/checkout a new branch with `AMO-<number>` in the branch name:
 
 ```text
-git checkout clean-start
-git pull
+git checkout main
+git pull origin main
 git checkout -b <type>/AMO-<number>-<short-kebab-summary>
 ```
 
