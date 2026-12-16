@@ -11,6 +11,6 @@ Follow these rules on every task in this repository:
 
 ## Git, AMO Tickets & PR Learning Rules (Dev Workflow)
 
-7. **Follow Git & `AMO` conventions:** Read and follow [.agents/rules/git-amo-conventions.md](.agents/rules/git-amo-conventions.md). Always work on a branch named `<type>/AMO-<number>-<summary>` (one ticket, one branch, one PR).
-8. **Write clear `AMO-<number>` commits:** Every commit message must start with `AMO-<number> <type>: <summary>` and explain *Why*, *What*, and *Verified*. Never use destructive Git flags (`--force`, `--no-verify`, `reset --hard`) without explicit permission.
+7. **Change branches for every ticket:** Read and follow [.agents/rules/git-amo-conventions.md](.agents/rules/git-amo-conventions.md). Always switch to a new branch named `<type>/AMO-<number>-<summary>` (e.g., `chore/AMO-11-rate-limit`) before editing files—one ticket, one branch, one PR.
+8. **Use small `<type>(AMO-<number>)` commits:** Keep the commit title short (`chore(AMO-11): ...`, `fix(AMO-11): ...`) and add a clear body (*Why*, *What*, *Verified*). Never use destructive Git flags (`--force`, `--no-verify`, `reset --hard`) without explicit permission.
 9. **After every push, draft the PR for learning:** Right after pushing a branch, give the user a simple-English Pull Request title and description (What Changed, What We Learned, How It Was Tested, Reviewer Checklist) and ask them to paste it into the PR so both teammates can review, learn, and evolve together.
