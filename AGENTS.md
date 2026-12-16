@@ -8,3 +8,9 @@ Follow these rules on every task in this repository:
 4. **Keep global files clean:** Do not add project-specific paths, build quirks, tolerances, or run notes into `AGENTS.md` or shared skills. Put those in the project's `connector.yaml` or notes.
 5. **Work in small steps and verify:** Port small, well-scoped pieces at a time, run the execution/verification commands from `connector.yaml`, and report clear pass/fail results and any remaining issues.
 6. **Stop when unsure:** If paths, commands, or expected outputs are missing or ambiguous in `connector.yaml`, ask or report clearly rather than guessing silently.
+
+## Git, AMO Tickets & PR Learning Rules (Dev Workflow)
+
+7. **Follow Git & `AMO` conventions:** Read and follow [.agents/rules/git-amo-conventions.md](.agents/rules/git-amo-conventions.md). Always work on a branch named `<type>/AMO-<number>-<summary>` (one ticket, one branch, one PR).
+8. **Write clear `AMO-<number>` commits:** Every commit message must start with `AMO-<number> <type>: <summary>` and explain *Why*, *What*, and *Verified*. Never use destructive Git flags (`--force`, `--no-verify`, `reset --hard`) without explicit permission.
+9. **After every push, draft the PR for learning:** Right after pushing a branch, give the user a simple-English Pull Request title and description (What Changed, What We Learned, How It Was Tested, Reviewer Checklist) and ask them to paste it into the PR so both teammates can review, learn, and evolve together.
