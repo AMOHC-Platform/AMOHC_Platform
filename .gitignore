@@ -1,0 +1,33 @@
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Compiled C / C++ / Fortran artifacts
+*.o
+*.obj
+*.mod
+*.smod
+*.exe
+*.out
+*.a
+*.so
+*.dll
+*.dylib
+
+# Temporary test & verification outputs
+actual_output*.txt
+*.tmp
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
