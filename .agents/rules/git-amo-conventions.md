@@ -6,6 +6,39 @@ Follow these rules on **every** task in this repository:
 
 ---
 
+## 0. Check Linear Prerequisites & Order Before Starting
+* **Always check Linear first:** Before writing code or creating a branch for `AMO-<number>`, call Linear `get_issue` on `AMO-<number>` and inspect:
+  1. **Assignee:** Confirm it belongs to the current developer (`Nikhil Chakravarthy` or `Chandra Kanth`).
+  2. **`blockedBy` / Dependencies:** Check the status of every blocking ticket.
+* **Stop if blocked:** If **any** prerequisite ticket is not **`Done`** (and merged into `clean-start`), **do NOT start the ticket**. Explain which prerequisite ticket(s) must finish first, and recommend the next unblocked ticket for that person.
+* **Move status cleanly:** Only move a ticket to **`In Progress`** once all prerequisites are `Done` and you have pulled the latest `clean-start`.
+
+### Execution Order & Prerequisites Map
+* **Milestone 1 (First Routine + Planted Bug):**
+  * **Wave 1 (Ready now):** `AMO-1` `[Chandrakanth]`, `AMO-2` `[Nikhil]`
+  * **Wave 1b:** `AMO-3` `[Chandrakanth]` *(needs `AMO-1`)*
+  * **Wave 2:** `AMO-4` `[Nikhil]`, `AMO-5` `[Chandrakanth]`, `AMO-6` `[Nikhil]` *(all need `AMO-2`)*
+  * **Wave 3:** `AMO-7` `[Chandrakanth]` *(needs `AMO-3, AMO-4, AMO-5, AMO-6`)* → `AMO-8` `[Chandrakanth]` *(needs `AMO-5, AMO-7`)* & `AMO-9` `[Nikhil]` *(needs `AMO-4, AMO-7`)*
+* **Milestone 2 (Full 7-Step Workflow & Fortran):**
+  * `AMO-13` `[Nikhil]` *(needs `AMO-7`)*
+  * `AMO-14` `[Chandrakanth]` *(needs `AMO-6, AMO-7`)*
+  * `AMO-15` `[Chandrakanth]` *(needs `AMO-7, AMO-14`)*
+  * `AMO-16` `[Nikhil]` *(needs `AMO-1, AMO-8`)*
+  * `AMO-23` `[Nikhil]` *(needs `AMO-13, AMO-14`)*
+  * `AMO-17` `[Chandrakanth]` *(needs `AMO-14, AMO-16`)*
+* **Milestone 3 (Easy Setup, Benchmarks & `nsCouette` Gate):**
+  * `AMO-18` `[Nikhil]` *(needs `AMO-5, AMO-16`)*
+  * `AMO-19` `[Chandrakanth]` *(needs `AMO-4, AMO-13, AMO-14`)*
+  * `AMO-20` `[Chandrakanth]` *(needs `AMO-16, AMO-17, AMO-18`)*
+  * `AMO-21` `[Nikhil]` *(needs `AMO-9, AMO-18, AMO-19`)*
+  * `AMO-22` `[Nikhil]` **`nsCouette` Pilot Gate** *(needs `AMO-18, AMO-19, AMO-20, AMO-23`)*
+* **Milestone 4 (Custom MCP Server — `[Nikhil]`):**
+  * `AMO-10` *(needs `AMO-6, AMO-9`)* → `AMO-11` *(needs `AMO-10`)*
+* **Milestone 5 (Portfolio Docs Hosting — `[Nikhil]`):**
+  * `AMO-12` *(needs `AMO-9` + portfolio repo)*
+
+---
+
 ## 1. Change Branches for Every Ticket (One Ticket, One Branch, One PR)
 * Every task maps to a Linear ticket (`AMO-<number>`, e.g., `AMO-11`).
 * **Never commit directly to `main` or `clean-start`** unless the user explicitly tells you to.
