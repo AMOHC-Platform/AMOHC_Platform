@@ -1,11 +1,12 @@
 ---
 name: verify-and-benchmark
-description: Specialist playbook (verifier role) for validating connector configs, running AMOHC verification against golden outputs, enforcing strict FAIL rules, and recording legacy vs. modern runtime speed.
+description: Reusable step-by-step technique for validating connector configs, running AMOHC verification against golden outputs, enforcing strict FAIL rules, and recording legacy vs. modern runtime speed.
 ---
 
-# Verify and Benchmark (`verifier` Role)
+# Skill: Verify and Benchmark
 
-Follow these steps strictly whenever verifying converted code in AMOHC. Follow `AGENTS.md` at all times.
+> **Used by:** `Verifier` role (`.agents/roles/verifier.md`)  
+> **Always-on laws:** `AGENTS.md`
 
 ## 1. Anti-Cheat Pre-Check
 Before running verification, confirm none of these protected assets were modified by an agent to force a `PASS`:
@@ -35,7 +36,7 @@ Treat **any** of the following as an immediate **`FAIL`**:
 
 If verification fails:
 1. Report the exact error, failing index/file, and difference.
-2. Fix the **modern code** (never the verifier, golden output, or tolerances) and re-run.
+2. Hand back to the `Porter` role to fix the **modern code** (never the verifier, golden output, or tolerances) and re-run.
 
 ## 4. Planted-Bug Sanity Check (When Testing a Benchmark or New Harness)
 When verifying a planted-bug fixture, confirm `tools/verify.py` prints **`FAIL`** and exits non-zero. A verifier that passes a planted bug is broken.

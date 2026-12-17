@@ -1,0 +1,15 @@
+# AMOHC `.agents/` Architecture
+
+AI coding editors (Antigravity, Claude Code) automatically look inside `.agents/` (and `AGENTS.md`). We keep each concern in its own folder so nothing overlaps:
+
+* **`.agents/rules/`** — **Always-on laws** (alongside `AGENTS.md`) that every agent obeys on every task.
+* **`.agents/workflows/`** — **End-to-end sequences** (Step 1 → Step 7) showing which role runs when and where human approval gates sit.
+* **`.agents/roles/`** — **Role cards (WHO + permissions):** what each specialist agent owns, what it is forbidden to modify, and which skills/tools it uses.
+* **`.agents/skills/`** — **Pure reusable playbooks (HOW):** step-by-step techniques loaded on demand by whichever role needs them.
+* **`tools/`** — **Deterministic scripts (HANDS):** Python/CLI tools that check configs, map dependencies, verify numbers (`PASS`/`FAIL`), and run the local MME board.
+
+## Roles Inventory
+* **`porter.md`** — `Ready` (converts one human-approved routine at a time)
+* **`verifier.md`** — `Ready` (verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
+* **`mapper.md`**, **`extractor.md`**, **`optimizer.md`** — `Planned (AMO-14)`
+* **`manager.md`** — `Planned (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)
