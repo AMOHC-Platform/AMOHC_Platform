@@ -58,8 +58,8 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 * **Pure Reusable Skill Playbooks (`.agents/skills/` — `2` Ready, `7` Planned):**
   * **`Ready`:** `port-routine`, `verify-and-benchmark`
   * **`Planned`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
-* **Automated GitHub CI Workflows (`.github/workflows/` — `2` Planned):**
-  1. Verification & Planted-Bug Benchmark CI (`AMO-8`, `AMO-20`)
+* **Automated GitHub CI Workflows (`.github/workflows/` — `1` Ready, `1` Planned):**
+  1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
   2. Portfolio Docs Auto-Sync (`AMO-28`) → refreshes `nikhilchakravarthy.me/amohc` on `main` merge
 
 ---
@@ -83,7 +83,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 Whenever you open this repository, start here and follow the current stage:
 
 - **Current branch:** `main`
-- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-7` complete; `AMO-34`, `AMO-8`..`AMO-9` wrapping up Milestone 1)
+- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-8`, `AMO-34` complete; `AMO-9` remaining)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
@@ -137,3 +137,11 @@ As we complete each step, we will add only what we need next:
    python tools/verify.py --sandbox --sandbox-backend wsl connectors/heat1d_c/connector.yaml
    ```
    *(`--sandbox` auto-picks `docker` → `podman` → `wsl` on Windows. Note that `wsl` runs inside your local WSL Linux distro without container network/mount isolation, whereas `docker`/`podman` enforce `--network=none`, non-root `amohc`, and read-only `:ro` mounts for `project.legacy_path`.)*
+
+## CI & Branch Protection on `main` (`AMO-8`)
+* **Automated CI (`.github/workflows/ci.yml`):** Runs `pytest`, `tools/check_connector.py`, `tools/verify.py` (`PASS`), planted-bug verification (`FAIL` expected), and a Docker sandbox build/run smoke test on every PR targeting `main`.
+* **Anti-cheat locks (`.github/CODEOWNERS`):** Requires peer review when any PR edits `tools/verify.py`, `tools/sandbox_run.py`, `docker/Dockerfile.sandbox`, `AGENTS.md`, `.agents/rules/`, `connectors/*/connector.yaml`, `examples/*/tests/golden_output.txt`, or `.github/`.
+* **How to enable GitHub Branch Protection on `main`:**
+  1. Open **Repository Settings → Branches → Add branch ruleset / rule** for `main`.
+  2. Enable **Require a pull request before merging** and **Require review from Code Owners**.
+  3. Enable **Require status checks to pass before merging** and select the **`verify`** job from `AMOHC Verification CI`.

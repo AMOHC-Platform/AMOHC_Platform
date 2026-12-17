@@ -1,0 +1,59 @@
+name: AMOHC Verification CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Verify gcc and install Python dev dependencies
+        run: |
+          gcc --version
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run pytest unit test suite
+        run: pytest -v
+
+      - name: Validate heat1d_c connectors
+        run: |
+          python tools/check_connector.py connectors/heat1d_c/connector.yaml
+          python tools/check_connector.py examples/heat1d_c/tests/planted_bug_connector.yaml
+
+      - name: Verify clean heat1d_c port passes
+        run: python tools/verify.py connectors/heat1d_c/connector.yaml
+
+      - name: Verify planted bug fails verification (anti-cheat check)
+        run: |
+          set +e
+          python tools/verify.py examples/heat1d_c/tests/planted_bug_connector.yaml
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "FAIL: Planted bug unexpectedly passed tools/verify.py!"
+            exit 1
+          fi
+          echo "PASS: Planted bug failed tools/verify.py as expected (exit=$status)."
+
+      - name: Build and smoke-test Docker sandbox image
+        run: |
+          rm -f examples/heat1d_c/legacy/heat1d.exe
+          python tools/sandbox_run.py --build-image --backend docker
+          python tools/verify.py --sandbox --sandbox-backend docker connectors/heat1d_c/connector.yaml

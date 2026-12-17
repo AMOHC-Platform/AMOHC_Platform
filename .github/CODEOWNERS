@@ -1,0 +1,11 @@
+# Protected AMOHC verification, sandbox, rules, and baseline files.
+# Any PR modifying these files requires peer review from a listed code owner.
+
+/tools/verify.py                        @Nikhilchakravarthy1303 @chandu9502
+/tools/sandbox_run.py                   @Nikhilchakravarthy1303 @chandu9502
+/docker/Dockerfile.sandbox              @Nikhilchakravarthy1303 @chandu9502
+/AGENTS.md                              @Nikhilchakravarthy1303 @chandu9502
+/.agents/rules/                         @Nikhilchakravarthy1303 @chandu9502
+/connectors/*/connector.yaml            @Nikhilchakravarthy1303 @chandu9502
+/examples/*/tests/golden_output.txt     @Nikhilchakravarthy1303 @chandu9502
+/.github/                               @Nikhilchakravarthy1303 @chandu9502
