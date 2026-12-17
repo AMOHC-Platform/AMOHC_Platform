@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to the **AMOHC Platform** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+- Fortran 90 (`gfortran`) benchmark (`heat1d_f90`), multi-file dependency mapper (`tools/map_deps.py`), and Knowledge Base validator (`tools/check_knowledge.py`).
+- Make/MPI/OpenMP multi-file verification, interactive `setup-adapter` skill, extensible tool harness (`tools/registry.yaml`), and `nsCouette` pilot adapter.
+- Local Migration Management Environment (`MME`) Kanban UI, read-only AMOHC MCP Server, and Self-Evolving Central Brain (`search_lessons`).
+
+---
+
+## [0.1.0] - 2026-12-17
+
+### Added
+- **Adapter Schema & Pre-Flight Validator (`AMO-2`, `AMO-4`):**
+  - Expanded starter template at `connectors/_template/connector.yaml` supporting separate legacy/modern build & run commands, `working_dir`, `timeout_seconds`, `actual_output_path` (`stdout` or file), `atol`/`rtol` tolerances, `benchmark_runs`, and explicit `license_confirmed` / `ai_sharing_allowed` safety gates.
+  - Added `tools/check_connector.py` + `pytest` unit tests (`tests/test_check_connector.py`) with plain-English validation diagnostics.
+- **Strict Numerical Verifier & Runtime Benchmarking (`AMO-5`):**
+  - Upgraded `tools/verify.py` + `tests/test_verify.py` to enforce `|new - old| <= atol + rtol * |old|`, reject `NaN`/`Inf`/MSVC non-finite tokens, empty outputs, count mismatches, crashes, and timeouts, support file outputs, and report legacy vs. modern execution speedups.
+- **Host-Independent Sandbox Runner (`AMO-34`):**
+  - Added `docker/Dockerfile.sandbox`, `tools/sandbox_run.py`, `--sandbox` / `--sandbox-backend` (`auto`, `docker`, `podman`, `wsl`) support in `tools/verify.py`, and `tests/test_sandbox.py` with `:ro` legacy mounts and `--network=none` container isolation.
+- **Four-Layer `.agents/` Architecture, Roles & Skills (`AMO-6`, `AMO-14`, `AMO-33`):**
+  - Separated `.agents/` into `rules/`, `workflows/` (`modernize-codebase.md`), `roles/` (`mapper.md`, `extractor.md`, `porter.md`, `verifier.md`, `optimizer.md`), and pure reusable `skills/` (`map-codebase`, `extract-knowledge`, `plan-port`, `port-routine`, `verify-and-benchmark`).
+  - Added MME-compatible session handoff tracker template at `connectors/_template/progress_template.md` and structure tests (`tests/test_skills_and_templates.py`).
+- **First End-to-End Benchmark & Planted-Bug Proof (`AMO-1`, `AMO-3`, `AMO-7`):**
+  - Added MIT-licensed 1D heat diffusion C example (`examples/heat1d_c/legacy/heat1d.c`), golden baseline (`golden_output.txt`), adapter (`connectors/heat1d_c/connector.yaml`), verified Python port of `step_heat` (`PASS`), session tracker (`examples/heat1d_c/progress.md`), and planted-bug fixture (`examples/heat1d_c/tests/planted_bug_connector.yaml` → `FAIL`).
+- **CI & Anti-Cheat Locks (`AMO-8`):**
+  - Added `.github/workflows/ci.yml` running `pytest`, connector checks, clean `PASS` verification, planted-bug `FAIL` verification, and Docker sandbox smoke tests on every PR, plus `.github/CODEOWNERS` locks on verification assets.
+- **Documentation & Architecture Portal Source (`AMO-9`):**
+  - Added `docs/overview.md`, `docs/quickstart.md`, `docs/adapter-setup.md`, `docs/workflow.md`, `docs/verification.md`, `docs/mcp-tools.md`, `docs/architecture.md`, end-state system design diagram (`docs/assets/amohc-system-design.jpg`), and `CHANGELOG.md` (`v0.1.0`).
