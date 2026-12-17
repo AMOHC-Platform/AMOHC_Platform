@@ -14,11 +14,38 @@ from tools.verify import extract_numbers  # noqa: E402
 
 
 def test_connector_template_parses() -> None:
-    """The starter connector template should parse into the expected top-level sections."""
-    template_path = REPO_ROOT / "connectors" / "connector.yaml"
+    """The starter connector template should parse into the expected sections and keys."""
+    template_path = REPO_ROOT / "connectors" / "_template" / "connector.yaml"
     data = yaml.safe_load(template_path.read_text(encoding="utf-8"))
     assert isinstance(data, dict)
     assert {"project", "execution", "verification"}.issubset(data.keys())
+    assert {
+        "name",
+        "legacy_language",
+        "target_language",
+        "legacy_path",
+        "modern_output_path",
+        "license",
+        "license_confirmed",
+        "ai_sharing_allowed",
+    }.issubset(data["project"].keys())
+    assert {
+        "working_dir",
+        "legacy_build_cmd",
+        "legacy_run_cmd",
+        "modern_build_cmd",
+        "modern_run_cmd",
+        "timeout_seconds",
+    }.issubset(data["execution"].keys())
+    assert {
+        "golden_output_path",
+        "actual_output_path",
+        "atol",
+        "rtol",
+        "benchmark_runs",
+    }.issubset(data["verification"].keys())
+    assert isinstance(data["verification"]["atol"], float)
+    assert isinstance(data["verification"]["rtol"], float)
 
 
 def test_extract_numbers_parses_floats_and_scientific_notation() -> None:
