@@ -61,4 +61,4 @@ Because real HPC repos use diverse formats and schedulers (`HDF5`, `NetCDF`, `CM
 
 ### E. Self-Evolving Central Brain & Docs Sync (`AMO-23`, `AMO-28`, `AMO-31`, `AMO-32`)
 - **Private vs. Shared Memory:** Project-specific context stays local in `knowledge/`. Universal lessons distilled from real `FAIL` → fix → `PASS` cycles are stripped of local paths/code by `tools/check_lesson.py`, reviewed via PR into `knowledge_base/lessons/`, and served globally via the **AMOHC MCP Server**.
-- **Portfolio Docs Sync:** Documentation lives in `docs/*.md` and `CHANGELOG.md` inside `AMOHC_Platform` and syncs automatically to `nikhilchakravarthy.me/amohc`.
+- **Portfolio Docs Sync (`AMO-28`):** Documentation lives in `docs/*.md` and `CHANGELOG.md` inside `AMOHC_Platform`. `.github/workflows/sync-portfolio-docs.yml` triggers `POST https://nikhilchakravarthy.me/api/amohc/sync` on `main` merges to `docs/**` or `CHANGELOG.md` (and via `workflow_dispatch`) using the GitHub Actions secret `AMOHC_SYNC_SECRET` matching Vercel (skipping cleanly if unset while the 5-minute ISR refresh remains active).
