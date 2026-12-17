@@ -17,6 +17,7 @@ Independently verify converted modern code against trusted golden outputs, enfor
 ## Tools Used
 * `tools/check_connector.py`
 * `tools/verify.py`
+* `tools/sandbox_run.py`
 
 ## Handoff
 * On **`PASS`:** Mark task `verified` and record legacy vs. modern speeds in `progress.md`.

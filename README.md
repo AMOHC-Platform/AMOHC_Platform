@@ -30,10 +30,11 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`2` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`3` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
-2. `tools/verify.py` — **`Ready` (upgrading in `AMO-5`, `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`) and measures speed.
+2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
+3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
 3. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
 4. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
 5. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
@@ -82,7 +83,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 Whenever you open this repository, start here and follow the current stage:
 
 - **Current branch:** `main`
-- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-4`, `AMO-6` complete; `AMO-5`, `AMO-7`..`AMO-9` active)
+- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-7` complete; `AMO-34`, `AMO-8`..`AMO-9` wrapping up Milestone 1)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
@@ -103,7 +104,8 @@ As we complete each step, we will add only what we need next:
 - `.agents/roles/` — Specialist role cards defining WHO owns what and their permissions
 - `.agents/skills/` — Reusable step-by-step HOW-TO playbooks loaded on demand
 - `connectors/` — Per-codebase adapter configs (`_template/` + project folders)
-- `tools/` — Deterministic scripts that check configs, map code, verify math, and run MME
+- `docker/` — Reproducible Linux sandbox container image (`Dockerfile.sandbox`) with `gcc`, `gfortran`, and Python tools
+- `tools/` — Deterministic scripts that check configs, run sandboxes, map code, verify math, and run MME
 - `examples/` — Legacy (read-only), modern, and golden-output test targets
 - `tests/` — Automated `pytest` test suite for AMOHC tools and templates
 
@@ -120,7 +122,18 @@ As we complete each step, we will add only what we need next:
    ```powershell
    # Option A (WinLibs via winget):
    winget install BrechtSanders.WinLibs.POSIX.UCRT
-   # Option B (WSL Ubuntu): wsl sudo apt update && sudo apt install -y gcc
+   # Option B (WSL Ubuntu): wsl sudo apt update && sudo apt install -y build-essential python-is-python3 python3-pytest python3-numpy python3-yaml
    gcc --version
    ```
    *(If using MSYS2 UCRT64, ensure `C:\msys64\ucrt64\bin` is on your `PATH`.)*
+
+3. **Host-Independent Sandbox (`AMO-34` — Docker / Podman / WSL 2 Bridge):**
+   ```powershell
+   # Option A (Docker or Podman container — full :ro legacy mount & --network=none isolation):
+   docker build -f docker/Dockerfile.sandbox -t amohc-sandbox:latest .
+   python tools/verify.py --sandbox connectors/heat1d_c/connector.yaml
+
+   # Option B (Windows WSL 2 bridge — bypasses Windows .exe Device Guard blocks using local WSL Ubuntu):
+   python tools/verify.py --sandbox --sandbox-backend wsl connectors/heat1d_c/connector.yaml
+   ```
+   *(`--sandbox` auto-picks `docker` → `podman` → `wsl` on Windows. Note that `wsl` runs inside your local WSL Linux distro without container network/mount isolation, whereas `docker`/`podman` enforce `--network=none`, non-root `amohc`, and read-only `:ro` mounts for `project.legacy_path`.)*
