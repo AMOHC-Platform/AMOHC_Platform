@@ -1,0 +1,31 @@
+name: Sync Portfolio Docs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger AMOHC docs sync on nikhilchakravarthy.me
+        env:
+          AMOHC_SYNC_SECRET: ${{ secrets.AMOHC_SYNC_SECRET }}
+        run: |
+          if [ -z "$AMOHC_SYNC_SECRET" ]; then
+            echo "AMOHC_SYNC_SECRET is not configured yet; skipping instant sync (5-min ISR auto-sync remains active)."
+            exit 0
+          fi
+          curl -fsS --connect-timeout 10 --max-time 30 \
+            -X POST "https://nikhilchakravarthy.me/api/amohc/sync" \
+            -H "Authorization: Bearer ${AMOHC_SYNC_SECRET}" \
+            -H "Content-Type: application/json"
+          echo ""
