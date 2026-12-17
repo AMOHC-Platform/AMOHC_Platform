@@ -19,14 +19,14 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 
 Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on the Linear roadmap.
 
-### 1. Agents (`6` Specialist Roles inside Antigravity / Claude Code)
-AMOHC does **not** run custom LLM APIs—your AI editor runs these roles using `.agents/skills/`:
-1. **Manager (`mme-manager`)** — *Planned (`AMO-25`)* — Reads `board.json` and dispatches **only** human-approved tickets in dependency order.
-2. **Mapper (`map-codebase`)** — *Planned (`AMO-14`)* — Maps every source file, routine, and dependency edge.
-3. **Extractor (`extract-knowledge`)** — *Planned (`AMO-14`)* — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
-4. **Porter (`port-routine`)** — **`Ready` (`AMO-6`)** — Converts one approved routine at a time without altering the science or legacy files.
-5. **Verifier (`verify-and-benchmark`)** — **`Ready` (`AMO-6`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
-6. **Optimizer** *(Step 7 role)* — *Planned (`AMO-15`)* — Improves performance **only** after correctness passes, then re-verifies.
+### 1. Agents & Roles (`.agents/roles/` — `6` Specialist Roles inside Antigravity / Claude Code)
+AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles** (WHO + permissions), which follow **Workflows** (`.agents/workflows/`) and load pure reusable **Skills** (`.agents/skills/`):
+1. **Manager** (`.agents/roles/manager.md`) — *Planned (`AMO-25`)* — Follows `.agents/workflows/modernize-codebase.md`, reads `board.json`, and dispatches **only** human-approved tickets in dependency order.
+2. **Mapper** (`.agents/roles/mapper.md`) — *Planned (`AMO-14`)* — Maps every source file, routine, and dependency edge.
+3. **Extractor** (`.agents/roles/extractor.md`) — *Planned (`AMO-14`)* — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
+4. **Porter** (`.agents/roles/porter.md`) — **`Ready` (`AMO-33`)** — Converts one human-approved routine at a time without altering the science or legacy files.
+5. **Verifier** (`.agents/roles/verifier.md`) — **`Ready` (`AMO-33`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
+6. **Optimizer** (`.agents/roles/optimizer.md`) — *Planned (`AMO-14`, `AMO-15`)* — Improves performance **only** after correctness passes, then re-verifies.
 
 ---
 
@@ -45,16 +45,16 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 
 ---
 
-### 3. Workflows (`1` Core 7-Step Flow + `9` Playbooks + `2` Automated CI Pipelines)
-* **7-Step Modernization Workflow (how every codebase is ported):**
+### 3. Workflows & Skills (`.agents/workflows/` + `.agents/skills/` + `.github/workflows/`)
+* **7-Step Modernization Workflow (`.agents/workflows/modernize-codebase.md` — `Ready`):**
   1. Build & run legacy code; save golden outputs.
   2. Map files/routines & build dependency graph.
   3. Extract knowledge with source line citations (ask engineer when unsure).
   4. Plan bottom-up order & get **human approval** (MME Kanban).
-  5. Port one routine at a time.
-  6. Verify correctness & speed; fix and repeat.
-  7. Optimize **only** after correctness passes.
-* **AI Skill Playbooks (`.agents/skills/` — `2` Ready, `7` Planned):**
+  5. Port one routine at a time (`Porter`).
+  6. Verify correctness & speed (`Verifier` — fix and repeat).
+  7. Optimize **only** after correctness passes (`Optimizer`).
+* **Pure Reusable Skill Playbooks (`.agents/skills/` — `2` Ready, `7` Planned):**
   * **`Ready`:** `port-routine`, `verify-and-benchmark`
   * **`Planned`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `2` Planned):**
@@ -98,12 +98,14 @@ Because every legacy codebase and domain is different, do not append codebase-sp
 
 ## Planned Layout (Added Gradually as Needed)
 As we complete each step, we will add only what we need next:
-- `legacy/` — Original code (kept untouched as reference)
-- `modern/` — Newly converted code
-- `tests/` — Baseline/reference outputs and test inputs
-- `tools/` — Scripts that check math/results or map code
-- `AGENTS.md` — Global rules the AI agent must always follow
-- `.agents/skills/` — Reusable step-by-step instructions for specific tasks like porting code
+- `AGENTS.md` & `.agents/rules/` — Always-on global rules every AI agent must follow
+- `.agents/workflows/` — End-to-end sequences (Step 1 → Step 7)
+- `.agents/roles/` — Specialist role cards defining WHO owns what and their permissions
+- `.agents/skills/` — Reusable step-by-step HOW-TO playbooks loaded on demand
+- `connectors/` — Per-codebase adapter configs (`_template/` + project folders)
+- `tools/` — Deterministic scripts that check configs, map code, verify math, and run MME
+- `examples/` — Legacy (read-only), modern, and golden-output test targets
+- `tests/` — Automated `pytest` test suite for AMOHC tools and templates
 
 ## Local Dev Setup
 1. **Python test tools (`pytest`):**

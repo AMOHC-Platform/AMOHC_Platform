@@ -51,3 +51,26 @@ def test_progress_template_has_mme_compatible_columns() -> None:
         "Verify & Speed Result",
     ):
         assert required in content
+
+
+def test_roles_and_workflows_folders_are_separated() -> None:
+    """Roles (.agents/roles/) and workflows (.agents/workflows/) must exist with clear boundaries."""
+    workflow_path = REPO_ROOT / ".agents" / "workflows" / "modernize-codebase.md"
+    assert workflow_path.is_file()
+    workflow_text = workflow_path.read_text(encoding="utf-8")
+    assert "Human Approved: yes" in workflow_text
+    assert "Porter" in workflow_text and "Verifier" in workflow_text
+
+    roles_readme = REPO_ROOT / ".agents" / "roles" / "README.md"
+    assert roles_readme.is_file()
+
+    for role_file, required_phrases in (
+        ("porter.md", ("Permissions & Boundaries", "port-routine/SKILL.md", "project.legacy_path")),
+        ("verifier.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "tools/verify.py")),
+    ):
+        role_path = REPO_ROOT / ".agents" / "roles" / role_file
+        assert role_path.is_file(), f"Missing role card: {role_path}"
+        text = role_path.read_text(encoding="utf-8")
+        assert "heat1d" not in text.lower() and "nscouette" not in text.lower()
+        for phrase in required_phrases:
+            assert phrase in text
