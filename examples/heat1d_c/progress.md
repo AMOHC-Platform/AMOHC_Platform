@@ -19,7 +19,7 @@
 
 | Task ID | Routine / Scope | Source File & Lines | Agent Role | Status | Human Approved | Verify & Speed Result |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `T-01` | `step_heat` | `examples/heat1d_c/legacy/heat1d.c:L27-L33` | `porter` | `ported` | `yes` | `modern output max_diff=0.00e+00; full verify.py blocked on WinError 4551 (legacy_run_cmd); planted bug -> FAIL (exit 1)` |
+| `T-01` | `step_heat` | `examples/heat1d_c/legacy/heat1d.c:L27-L33` | `verifier` | `verified` | `yes` | `PASS (max_diff=0.00e+00); legacy=0.0803s, modern=0.4415s, speedup=0.18x; planted bug -> FAIL (exit 1)` |
 | `T-02` | `compute_l2_norm` | `examples/heat1d_c/legacy/heat1d.c:L38-L44` | `porter` | `unmapped` | `no` | `deferred to AMO-15` |
 | `T-03` | `main` (driver loop) | `examples/heat1d_c/legacy/heat1d.c:L46-L82` | `porter` | `unmapped` | `no` | `deferred to AMO-15 (test harness in AMO-7)` |
 
@@ -47,7 +47,8 @@
 
 | Stage | Legacy Avg (s) | Modern Avg (s) | Speedup (`legacy / modern`) | Runs | Command / Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Baseline (`T-01` + harness) | `-` | `-` | `-` | `3` | `python tools/verify.py connectors/heat1d_c/connector.yaml` |
+| Baseline (`T-01` + harness) | `0.0803` | `0.4415` | `0.18x` | `3` | `python tools/verify.py connectors/heat1d_c/connector.yaml` (WSL Ubuntu `gcc 15.2.0` + `Python 3.14.4`; pure-Python loop before `AMO-15` optimization) |
+| Planted bug (`0.5 * r`) | `-` | `-` | `FAIL` | `1` | `python tools/verify.py examples/heat1d_c/tests/planted_bug_connector.yaml` → `FAIL: Value mismatch at index 6` (exit `1`) |
 
 ---
 
@@ -59,6 +60,6 @@
 ---
 
 ## Next Session Handoff
-- **Current Task:** `T-01` (`step_heat`) — planted-bug `FAIL` verified (`exit 1`); clean `verify.py` blocked at `legacy_run_cmd`
-- **Blockers / Waiting On:** Windows Device Guard (`WinError 4551`) blocks running freshly compiled `heat1d.exe` on this host (`wsl -l -v` has no distro; `docker` not installed). Needs WSL Ubuntu / Docker / Linux CI run to record `PASS` + `SPEED`.
-- **Next Command to Run:** `python tools/verify.py connectors/heat1d_c/connector.yaml` (in WSL/Linux or after enabling a sanctioned Linux sandbox)
+- **Current Task:** `T-01` (`step_heat`) — **`verified`** (`PASS` on clean port + `FAIL` on planted bug)
+- **Blockers / Waiting On:** None (`AMO-7` verification complete; ready for PR review)
+- **Next Command to Run:** `git push -u origin feat/AMO-7-heat1d-first-port` (once approved) → next ticket `AMO-8` & `AMO-34` (after merge) / `T-02` (`compute_l2_norm` + optimization in `AMO-15`)
