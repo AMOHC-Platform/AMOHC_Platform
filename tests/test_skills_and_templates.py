@@ -21,6 +21,9 @@ def _parse_frontmatter(skill_path: Path) -> tuple[dict, str]:
 def test_core_skills_exist_and_have_valid_frontmatter() -> None:
     """Core skills must have valid metadata, guardrails, and no hardcoded project names."""
     expected = {
+        "map-codebase": ("check_connector.py", "map_deps.py", "project.legacy_path"),
+        "extract-knowledge": ("Open Questions", "check_knowledge.py", "project.legacy_path"),
+        "plan-port": ("bottom-up", "needs_review", "Human Approved: no"),
         "port-routine": ("check_connector.py", "Human Approved", "mme_board.py"),
         "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN"),
     }
@@ -65,8 +68,11 @@ def test_roles_and_workflows_folders_are_separated() -> None:
     assert roles_readme.is_file()
 
     for role_file, required_phrases in (
+        ("mapper.md", ("Permissions & Boundaries", "map-codebase/SKILL.md", "project.legacy_path")),
+        ("extractor.md", ("Permissions & Boundaries", "extract-knowledge/SKILL.md", "project.legacy_path")),
         ("porter.md", ("Permissions & Boundaries", "port-routine/SKILL.md", "project.legacy_path")),
         ("verifier.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "tools/verify.py")),
+        ("optimizer.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "Verifier")),
     ):
         role_path = REPO_ROOT / ".agents" / "roles" / role_file
         assert role_path.is_file(), f"Missing role card: {role_path}"

@@ -9,7 +9,9 @@ AI coding editors (Antigravity, Claude Code) automatically look inside `.agents/
 * **`tools/`** — **Deterministic scripts (HANDS):** Python/CLI tools that check configs, map dependencies, verify numbers (`PASS`/`FAIL`), and run the local MME board.
 
 ## Roles Inventory
-* **`porter.md`** — `Ready` (converts one human-approved routine at a time)
-* **`verifier.md`** — `Ready` (verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
-* **`mapper.md`**, **`extractor.md`**, **`optimizer.md`** — `Planned (AMO-14)`
+* **`mapper.md`** — `Ready` (`AMO-14`, read-only file, routine, and dependency mapping)
+* **`extractor.md`** — `Ready` (`AMO-14`, read-only science, I/O, risk, and line-range extraction)
+* **`porter.md`** — `Ready` (`AMO-33`, converts one human-approved routine at a time)
+* **`verifier.md`** — `Ready` (`AMO-33`, verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
+* **`optimizer.md`** — `Ready` (`AMO-14`, optimizes only after `Verifier` confirms `PASS`)
 * **`manager.md`** — `Planned (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)
