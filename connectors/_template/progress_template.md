@@ -14,7 +14,7 @@
 
 ## Routine & Task Board (MME-Compatible)
 
-**Allowed `Agent Role`:** `manager` | `mapper` | `extractor` | `porter` | `verifier`  
+**Allowed `Agent Role`:** `manager` | `mapper` | `extractor` | `porter` | `structurer` | `verifier` | `optimizer`  
 **Allowed `Status`:** `unmapped` -> `understood` -> `needs_review` -> `approved` -> `ported` -> `verified` | `retired`
 
 | Task ID | Routine / Scope | Source File & Lines | Agent Role | Status | Human Approved | Verify & Speed Result |

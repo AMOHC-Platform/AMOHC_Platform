@@ -32,22 +32,24 @@ All documentation lives in [`docs/`](docs/overview.md) and [`CHANGELOG.md`](CHAN
 
 Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on the Linear roadmap.
 
-### 1. Agents & Roles (`.agents/roles/` — `6` Specialist Roles inside Antigravity / Claude Code)
+### 1. Agents & Roles (`.agents/roles/` — `7` Specialist Roles inside Antigravity / Claude Code)
 AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles** (WHO + permissions), which follow **Workflows** (`.agents/workflows/`) and load pure reusable **Skills** (`.agents/skills/`):
 1. **Manager** (`.agents/roles/manager.md`) — *Planned (`AMO-25`)* — Follows `.agents/workflows/modernize-codebase.md`, reads `board.json`, and dispatches **only** human-approved tickets in dependency order.
 2. **Mapper** (`.agents/roles/mapper.md`) — **`Ready` (`AMO-14`)** — Maps every source file, routine, and dependency edge read-only.
 3. **Extractor** (`.agents/roles/extractor.md`) — **`Ready` (`AMO-14`)** — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
 4. **Porter** (`.agents/roles/porter.md`) — **`Ready` (`AMO-33`)** — Converts one human-approved routine at a time without altering the science or legacy files.
-5. **Verifier** (`.agents/roles/verifier.md`) — **`Ready` (`AMO-33`, `AMO-34`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
-6. **Optimizer** (`.agents/roles/optimizer.md`) — **`Ready` (`AMO-14`)** — Improves performance **only** after correctness passes, then re-verifies.
+5. **Structurer** (`.agents/roles/structurer.md`) — **`Ready` (`AMO-35`)** — Mirrors `project.legacy_path` folder/file layout inside `project.modern_output_path` with zero math/logic changes and mandatory before/after verification.
+6. **Verifier** (`.agents/roles/verifier.md`) — **`Ready` (`AMO-33`, `AMO-34`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
+7. **Optimizer** (`.agents/roles/optimizer.md`) — **`Ready` (`AMO-14`)** — Improves performance **only** after correctness passes, then re-verifies.
 
 ---
 
-### 2. Tools (`3` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`4` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
 3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
+4. `tools/check_structure_equivalence.py` — **`Ready` (`AMO-35`)** — AST-based guard proving structure-only layout reorganizations leave function signatures, bodies, classes, and constants untouched.
 4. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
 5. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
 6. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
@@ -68,8 +70,8 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   5. Port one routine at a time (`Porter`).
   6. Verify correctness & speed (`Verifier` — fix and repeat).
   7. Optimize **only** after correctness passes (`Optimizer`).
-* **Pure Reusable Skill Playbooks (`.agents/skills/` — `5` Ready, `4` Planned):**
-  * **`Ready`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
+* **Pure Reusable Skill Playbooks (`.agents/skills/` — `6` Ready, `4` Planned):**
+  * **`Ready`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
   * **`Planned`:** `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `1` Ready, `1` Planned):**
   1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
@@ -120,7 +122,7 @@ Because every legacy codebase and domain is different, do not append codebase-sp
 - `docker/` — Reproducible Linux sandbox container image (`Dockerfile.sandbox`) with `gcc`, `gfortran`, and Python tools
 - `docs/` & `CHANGELOG.md` — Source-of-truth documentation, architecture diagram, and version history (`v0.1.0`)
 - `examples/` — Legacy (read-only), modern, session `progress.md`, and golden/planted-bug test targets (`heat1d_c/`)
-- `tools/` — Deterministic scripts (`check_connector.py`, `verify.py`, `sandbox_run.py`)
+- `tools/` — Deterministic scripts (`check_connector.py`, `verify.py`, `sandbox_run.py`, `check_structure_equivalence.py`)
 - `tests/` — Automated `pytest` test suite for AMOHC tools, sandboxes, skills, and docs
 
 ## Local Dev Setup

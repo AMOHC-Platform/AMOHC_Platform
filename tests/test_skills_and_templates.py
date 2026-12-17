@@ -25,6 +25,16 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
         "extract-knowledge": ("Open Questions", "check_knowledge.py", "project.legacy_path"),
         "plan-port": ("bottom-up", "needs_review", "Human Approved: no"),
         "port-routine": ("check_connector.py", "Human Approved", "mme_board.py"),
+        "structure-mirror": (
+            "check_connector.py",
+            "check_structure_equivalence.py",
+            "verify.py",
+            "project.legacy_path",
+            "Human Approved",
+            "tools/sandbox_run.py",
+            "verification.golden_output_path",
+            "AGENTS.md",
+        ),
         "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN"),
     }
     for skill_name, required_phrases in expected.items():
@@ -62,10 +72,14 @@ def test_roles_and_workflows_folders_are_separated() -> None:
     assert workflow_path.is_file()
     workflow_text = workflow_path.read_text(encoding="utf-8")
     assert "Human Approved: yes" in workflow_text
-    assert "Porter" in workflow_text and "Verifier" in workflow_text
+    assert "Porter" in workflow_text and "Verifier" in workflow_text and "Structurer" in workflow_text
 
     roles_readme = REPO_ROOT / ".agents" / "roles" / "README.md"
     assert roles_readme.is_file()
+    assert "structurer.md" in roles_readme.read_text(encoding="utf-8")
+
+    template_text = (REPO_ROOT / "connectors" / "_template" / "progress_template.md").read_text(encoding="utf-8")
+    assert "`structurer`" in template_text
 
     for role_file, required_phrases in (
         ("mapper.md", ("Permissions & Boundaries", "map-codebase/SKILL.md", "project.legacy_path")),
@@ -73,6 +87,21 @@ def test_roles_and_workflows_folders_are_separated() -> None:
         ("porter.md", ("Permissions & Boundaries", "port-routine/SKILL.md", "project.legacy_path")),
         ("verifier.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "tools/verify.py")),
         ("optimizer.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "Verifier")),
+        (
+            "structurer.md",
+            (
+                "Permissions & Boundaries",
+                "structure-mirror/SKILL.md",
+                "Zero logic or math edits",
+                "project.legacy_path",
+                "tools/verify.py",
+                "tools/sandbox_run.py",
+                "tools/check_structure_equivalence.py",
+                "verification.golden_output_path",
+                "AGENTS.md",
+                "Human Approved: yes",
+            ),
+        ),
     ):
         role_path = REPO_ROOT / ".agents" / "roles" / role_file
         assert role_path.is_file(), f"Missing role card: {role_path}"
