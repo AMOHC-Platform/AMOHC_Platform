@@ -73,9 +73,9 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 * **Pure Reusable Skill Playbooks (`.agents/skills/` — `6` Ready, `4` Planned):**
   * **`Ready`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
   * **`Planned`:** `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
-* **Automated GitHub CI Workflows (`.github/workflows/` — `1` Ready, `1` Planned):**
+* **Automated GitHub CI Workflows (`.github/workflows/` — `2` Ready):**
   1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
-  2. Portfolio Docs Auto-Sync (`AMO-28`) → refreshes `nikhilchakravarthy.me/amohc` on `main` merge
+  2. Portfolio Docs Auto-Sync (`.github/workflows/sync-portfolio-docs.yml` — **`Ready` (`AMO-28`)**) → refreshes `nikhilchakravarthy.me/amohc` on `docs/**` or `CHANGELOG.md` merge to `main`
 
 ---
 
@@ -161,3 +161,6 @@ Because every legacy codebase and domain is different, do not append codebase-sp
   1. Open **Repository Settings → Branches → Add branch ruleset / rule** for `main`.
   2. Enable **Require a pull request before merging** and **Require review from Code Owners**.
   3. Enable **Require status checks to pass before merging** and select the **`verify`** job from `AMOHC Verification CI`.
+* **Portfolio Docs Auto-Sync Secret (`AMO-28`):**
+  * Add repository secret `AMOHC_SYNC_SECRET` under **Repository Settings → Secrets and variables → Actions** matching the `AMOHC_SYNC_SECRET` environment variable in Vercel for `nikhilchakravarthy.me`.
+  * `.github/workflows/sync-portfolio-docs.yml` triggers on `main` merges touching `docs/**` or `CHANGELOG.md` (and via `workflow_dispatch`) to `POST https://nikhilchakravarthy.me/api/amohc/sync`. If `AMOHC_SYNC_SECRET` is unset, it skips cleanly without failing while the 5-minute ISR auto-sync remains active.
