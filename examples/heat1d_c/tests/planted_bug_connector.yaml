@@ -1,0 +1,29 @@
+# Planted-Bug Connector Fixture for AMO-7
+# Verifies that tools/verify.py detects an intentional math error and prints FAIL.
+
+project:
+  name: "heat1d_c_planted_bug"
+  legacy_language: "c"
+  target_language: "python"
+  legacy_path: "examples/heat1d_c/legacy/heat1d.c"
+  modern_output_path: "examples/heat1d_c/tests"
+  license: "MIT"
+  license_confirmed: true
+  ai_sharing_allowed: true
+
+execution:
+  working_dir: "."
+  legacy_build_cmd: "gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror examples/heat1d_c/legacy/heat1d.c -o examples/heat1d_c/legacy/heat1d.exe -lm"
+  legacy_run_cmd: "python -c \"import subprocess, sys; sys.exit(subprocess.call(['examples/heat1d_c/legacy/heat1d.exe']))\""
+  modern_build_cmd: ""
+  modern_run_cmd: "python examples/heat1d_c/tests/planted_bug_heat1d.py"
+  timeout_seconds: 30
+
+verification:
+  golden_output_path: "examples/heat1d_c/tests/golden_output.txt"
+  actual_output_path: "stdout"
+  atol: 1.0e-6
+  rtol: 1.0e-6
+  benchmark_runs: 1
+
+notes: "Planted-bug fixture for AMO-7/AMO-8: verify.py must exit non-zero (FAIL)."
