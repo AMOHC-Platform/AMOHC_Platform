@@ -19,9 +19,9 @@
 
 | Task ID | Routine / Scope | Source File & Lines | Agent Role | Status | Human Approved | Verify & Speed Result |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `T-01` | `step_heat` | `examples/heat1d_c/legacy/heat1d.c:L27-L33` | `verifier` | `verified` | `yes` | `PASS (max_diff=0.00e+00); legacy=0.0803s, modern=0.4415s, speedup=0.18x; planted bug -> FAIL (exit 1)` |
-| `T-02` | `compute_l2_norm` | `examples/heat1d_c/legacy/heat1d.c:L38-L44` | `verifier` | `verified` | `yes` | `PASS (unoptimized full port, max_diff=0.00e+00)` |
-| `T-03` | `main` (driver loop) | `examples/heat1d_c/legacy/heat1d.c:L46-L82` | `verifier` | `verified` | `yes` | `PASS (unoptimized standalone, max_diff=0.00e+00); legacy=0.1407s vs modern=0.8976s (0.16x)` |
+| `T-01` | `step_heat` | `examples/heat1d_c/legacy/heat1d.c:L27-L33` | `verifier` | `verified` | `yes` | `PASS (unoptimized & NumPy-optimized, max_diff=0.00e+00); planted bug -> FAIL` |
+| `T-02` | `compute_l2_norm` | `examples/heat1d_c/legacy/heat1d.c:L38-L44` | `verifier` | `verified` | `yes` | `PASS (unoptimized & NumPy-optimized, max_diff=0.00e+00)` |
+| `T-03` | `main` (driver loop) | `examples/heat1d_c/legacy/heat1d.c:L46-L82` | `verifier` | `verified` | `yes` | `PASS (standalone & NumPy-optimized, max_diff=0.00e+00)` |
 
 ---
 
@@ -73,6 +73,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Baseline (`T-01` + harness) | `0.0803` | `0.4415` | `0.18x` | `3` | `python tools/verify.py connectors/heat1d_c/connector.yaml` (WSL Ubuntu `gcc 15.2.0` + `Python 3.14.4`; pure-Python loop before `AMO-15` optimization) |
 | Full standalone (unoptimized) | `0.1407` | `0.8976` | `0.16x` | `3` | `python tools/verify.py connectors/heat1d_c/connector.yaml` (WSL direct; `--sandbox wsl`: `0.4468s` vs `1.3383s`, `0.33x`, `max_diff=0.00e+00`) |
+| Full standalone (NumPy optimized) | `0.1287` | `1.3052` | `0.10x` | `3` | `verify.py` WSL direct (`--sandbox wsl`: `1.0802s` vs `1.7685s`, `0.61x`, `max_diff=0.00e+00`). Note: inner compute loop sped up `18.8x` (`0.7913s` -> `0.0420s`), while `import numpy` over WSL DrvFs added `0.7421s` process startup (`0.2187s` on Windows). |
 | Planted bug (`0.5 * r`) | `-` | `-` | `FAIL` | `1` | `python tools/verify.py examples/heat1d_c/tests/planted_bug_connector.yaml` → `FAIL: Value mismatch at index 6` (exit `1`) |
 
 ---
@@ -86,6 +87,6 @@
 ---
 
 ## Next Session Handoff
-- **Current Task:** `T-02` (`compute_l2_norm`) & `T-03` (`main`) — `needs_review` (`Human Approved: no`)
-- **Blockers / Waiting On:** Waiting for human approval (`Human Approved: yes`) before porting `T-02`/`T-03` and optimizing.
-- **Next Command to Run:** `python tools/verify.py --sandbox connectors/heat1d_c/connector.yaml` (after approval & port)
+- **Current Task:** `AMO-15` complete (`T-01`, `T-02`, `T-03` all **`verified`**; 100% of `heat1d.c` routines covered)
+- **Blockers / Waiting On:** None (`AMO-15` ready for PR review)
+- **Next Command to Run:** `pytest` + `python tools/verify.py --sandbox connectors/heat1d_c/connector.yaml`
