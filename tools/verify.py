@@ -1,13 +1,47 @@
+"""Strict numerical verification and runtime comparison tool for AMOHC connectors."""
+
+from __future__ import annotations
+
+import math
 import re
+import statistics
 import subprocess
 import sys
+import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 try:
     import yaml
 except ImportError:
-    print("FAIL: Missing PyYAML. Install it with: pip install pyyaml")
+    print("FAIL: Missing PyYAML. Install it with: pip install -r requirements-dev.txt")
     sys.exit(1)
+
+NON_FINITE_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_])(?:[+-]?(?:nan|inf|infinity)(?:\([^)]*\))?|[+-]?1\.#(?:inf|ind|qnan|snan)[0-9]*)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """Captured output and wall-clock runtime of a single command run."""
+
+    stdout: str
+    stderr: str
+    elapsed_seconds: float
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    """Structured pass/fail outcome and diagnostic message from verification."""
+
+    passed: bool
+    message: str
+    max_diff: float | None = None
+    legacy_avg_seconds: float | None = None
+    modern_avg_seconds: float | None = None
 
 
 def extract_numbers(text: str) -> list[float]:
@@ -16,82 +50,319 @@ def extract_numbers(text: str) -> list[float]:
     return [float(match) for match in re.findall(pattern, text)]
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        print("Usage: python tools/verify.py <path/to/connector.yaml>")
-        sys.exit(1)
+def find_non_finite_tokens(text: str) -> list[str]:
+    """Find NaN, Inf, -Inf, Infinity, or Windows MSVC non-finite markers in output text."""
+    return NON_FINITE_PATTERN.findall(text)
 
-    connector_path = Path(sys.argv[1])
-    if not connector_path.exists():
-        print(f"FAIL: Connector file not found: {connector_path}")
-        sys.exit(1)
 
-    config = yaml.safe_load(connector_path.read_text(encoding="utf-8")) or {}
-    execution = config.get("execution", {})
-    verification = config.get("verification", {})
+def _is_valid_number(value: Any) -> bool:
+    """Return True for finite int/float values, excluding booleans."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return math.isfinite(float(value))
 
-    modern_cmd = execution.get("modern_run_cmd", "").strip()
-    golden_path_str = verification.get("golden_output_path", "").strip()
-    tolerance = float(verification.get("tolerance", 1e-6))
 
-    if not modern_cmd:
-        print("FAIL: execution.modern_run_cmd is empty in connector.yaml")
-        sys.exit(1)
+def _resolve_path(raw_path: str, base_dir: Path) -> Path:
+    candidate = Path(raw_path)
+    return candidate if candidate.is_absolute() else (base_dir / candidate)
 
-    if not golden_path_str:
-        print("FAIL: verification.golden_output_path is empty in connector.yaml")
-        sys.exit(1)
 
-    golden_path = Path(golden_path_str)
-    if not golden_path.exists():
-        print(f"FAIL: Golden output file not found: {golden_path}")
-        sys.exit(1)
+def _run_shell_command(
+    cmd: str,
+    cwd: Path,
+    timeout_seconds: float,
+    label: str,
+) -> tuple[CommandResult | None, str | None]:
+    """Execute a shell command with timeout enforcement and wall-clock timing."""
+    start = time.perf_counter()
+    try:
+        completed = subprocess.run(
+            cmd,
+            cwd=cwd,
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired:
+        return None, f"FAIL: {label} timed out after {timeout_seconds:g}s"
+    elapsed = time.perf_counter() - start
 
-    # Run the converted modern code
-    result = subprocess.run(modern_cmd, shell=True, capture_output=True, text=True)
-    if result.returncode != 0:
-        print(f"FAIL: modern_run_cmd exited with code {result.returncode}")
-        if result.stderr:
-            print(result.stderr.strip())
-        sys.exit(1)
+    if completed.returncode != 0:
+        detail = completed.stderr.strip()
+        suffix = f"\n{detail}" if detail else ""
+        return None, f"FAIL: {label} exited with code {completed.returncode}{suffix}"
 
-    expected_text = golden_path.read_text(encoding="utf-8")
-    actual_text = result.stdout
+    return CommandResult(
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+        elapsed_seconds=elapsed,
+    ), None
 
-    expected_nums = extract_numbers(expected_text)
-    actual_nums = extract_numbers(actual_text)
 
-    # If numeric outputs exist, compare every number within tolerance
+def _read_actual_output(
+    actual_output_spec: str,
+    stdout_text: str,
+    root: Path,
+    working_dir: Path,
+) -> tuple[str | None, str | None]:
+    """Read actual output from stdout or from the configured output file path."""
+    if actual_output_spec.lower() == "stdout":
+        return stdout_text, None
+
+    work_candidate = _resolve_path(actual_output_spec, working_dir)
+    root_candidate = _resolve_path(actual_output_spec, root)
+    output_path = work_candidate if work_candidate.is_file() else root_candidate
+
+    if not output_path.is_file():
+        return None, f"FAIL: actual_output_path file not found: {output_path}"
+
+    return output_path.read_text(encoding="utf-8"), None
+
+
+def _validate_finite_text_and_numbers(text: str, label: str) -> tuple[list[float] | None, str | None]:
+    """Reject empty text, non-finite text tokens (NaN/Inf), and overflowed float values."""
+    if not text.strip():
+        return None, f"FAIL: {label} is empty"
+
+    bad_tokens = find_non_finite_tokens(text)
+    if bad_tokens:
+        return None, f"FAIL: Non-finite value ({bad_tokens[0]}) found in {label}"
+
+    numbers = extract_numbers(text)
+    for idx, val in enumerate(numbers):
+        if not math.isfinite(val):
+            return None, f"FAIL: Non-finite numeric value ({val}) at index {idx} in {label}"
+
+    return numbers, None
+
+
+def _compare_outputs(
+    expected_text: str,
+    actual_text: str,
+    atol: float,
+    rtol: float,
+) -> tuple[bool, str, float | None]:
+    """Compare expected and actual outputs using atol/rtol or exact text fallback."""
+    expected_nums, err = _validate_finite_text_and_numbers(expected_text, "golden output")
+    if err is not None:
+        return False, err, None
+
+    actual_nums, err = _validate_finite_text_and_numbers(actual_text, "modern output")
+    if err is not None:
+        return False, err, None
+
+    assert expected_nums is not None and actual_nums is not None
+
     if expected_nums or actual_nums:
         if len(expected_nums) != len(actual_nums):
-            print(
-                f"FAIL: Number count mismatch (expected {len(expected_nums)}, got {len(actual_nums)})"
+            return (
+                False,
+                f"FAIL: Number count mismatch (expected {len(expected_nums)}, got {len(actual_nums)})",
+                None,
             )
-            sys.exit(1)
 
         max_diff = 0.0
         for idx, (exp, act) in enumerate(zip(expected_nums, actual_nums)):
-            diff = abs(exp - act)
+            diff = abs(act - exp)
+            allowed = atol + rtol * abs(exp)
             if diff > max_diff:
                 max_diff = diff
-            if diff > tolerance:
-                print(
+            if diff > allowed:
+                return (
+                    False,
                     f"FAIL: Value mismatch at index {idx}: expected {exp}, got {act} "
-                    f"(diff={diff:.2e} > tolerance={tolerance:.2e})"
+                    f"(diff={diff:.2e} > allowed={allowed:.2e}, atol={atol:.2e}, rtol={rtol:.2e})",
+                    max_diff,
                 )
-                sys.exit(1)
 
-        print(f"PASS: All {len(expected_nums)} numbers matched within tolerance (max_diff={max_diff:.2e})")
-        sys.exit(0)
+        return (
+            True,
+            f"PASS: All {len(expected_nums)} numbers matched within tolerance "
+            f"(max_diff={max_diff:.2e}, atol={atol:.2e}, rtol={rtol:.2e})",
+            max_diff,
+        )
 
-    # Fallback: exact text match if no numbers are present
     if expected_text.strip() == actual_text.strip():
-        print("PASS: Text output matched exactly.")
-        sys.exit(0)
+        return True, "PASS: Text output matched exactly.", 0.0
 
-    print("FAIL: Text output did not match golden output.")
-    sys.exit(1)
+    return False, "FAIL: Text output did not match golden output.", None
+
+
+def _benchmark_command(
+    cmd: str,
+    cwd: Path,
+    timeout_seconds: float,
+    runs: int,
+    label: str,
+    initial_elapsed: float | None = None,
+) -> tuple[float | None, str | None]:
+    """Measure average execution time over the requested number of runs."""
+    timings: list[float] = []
+    remaining = runs
+    if initial_elapsed is not None:
+        timings.append(initial_elapsed)
+        remaining -= 1
+
+    for _ in range(remaining):
+        result, err = _run_shell_command(cmd, cwd, timeout_seconds, label)
+        if err is not None:
+            return None, err
+        assert result is not None
+        timings.append(result.elapsed_seconds)
+
+    return statistics.mean(timings), None
+
+
+def _parse_tolerances(verification: dict[str, Any]) -> tuple[float | None, float | None, str | None]:
+    """Parse and validate atol and rtol (with fallback for legacy tolerance key)."""
+    if "atol" in verification or "rtol" in verification:
+        raw_atol = verification.get("atol", 1e-6)
+        raw_rtol = verification.get("rtol", 1e-6)
+    else:
+        raw_atol = verification.get("tolerance", 1e-6)
+        raw_rtol = 0.0
+
+    if not _is_valid_number(raw_atol) or float(raw_atol) < 0:
+        return None, None, "FAIL: verification.atol must be a non-negative finite number"
+    if not _is_valid_number(raw_rtol) or float(raw_rtol) < 0:
+        return None, None, "FAIL: verification.rtol must be a non-negative finite number"
+
+    return float(raw_atol), float(raw_rtol), None
+
+
+def verify_connector(connector_path: Path, base_dir: Path | None = None) -> VerificationResult:
+    """Run build (if configured), numerical verification, and speed benchmarking."""
+    root = base_dir if base_dir is not None else Path.cwd()
+
+    if not connector_path.is_file():
+        return VerificationResult(False, f"FAIL: Connector file not found: {connector_path}")
+
+    try:
+        config = yaml.safe_load(connector_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        return VerificationResult(False, f"FAIL: Could not parse connector YAML: {exc}")
+
+    if not isinstance(config, dict):
+        return VerificationResult(False, "FAIL: Connector file must contain a YAML mapping")
+
+    execution = config.get("execution")
+    verification = config.get("verification")
+    if not isinstance(execution, dict) or not isinstance(verification, dict):
+        return VerificationResult(False, "FAIL: Missing `execution` or `verification` section in connector.yaml")
+
+    modern_cmd = str(execution.get("modern_run_cmd", "")).strip()
+    legacy_cmd = str(execution.get("legacy_run_cmd", "")).strip()
+    modern_build_cmd = str(execution.get("modern_build_cmd", "")).strip()
+    legacy_build_cmd = str(execution.get("legacy_build_cmd", "")).strip()
+    working_dir_raw = str(execution.get("working_dir", ".")).strip() or "."
+    golden_path_raw = str(verification.get("golden_output_path", "")).strip()
+    actual_output_spec = str(verification.get("actual_output_path", "stdout")).strip() or "stdout"
+
+    if not modern_cmd:
+        return VerificationResult(False, "FAIL: execution.modern_run_cmd is empty in connector.yaml")
+    if not golden_path_raw:
+        return VerificationResult(False, "FAIL: verification.golden_output_path is empty in connector.yaml")
+
+    working_dir = _resolve_path(working_dir_raw, root)
+    if not working_dir.is_dir():
+        return VerificationResult(False, f"FAIL: execution.working_dir does not exist: {working_dir}")
+
+    golden_root = _resolve_path(golden_path_raw, root)
+    golden_work = _resolve_path(golden_path_raw, working_dir)
+    golden_path = golden_root if golden_root.is_file() else golden_work
+    if not golden_path.is_file():
+        return VerificationResult(False, f"FAIL: Golden output file not found: {golden_root}")
+
+    raw_timeout = execution.get("timeout_seconds", 30)
+    if not _is_valid_number(raw_timeout) or float(raw_timeout) <= 0:
+        return VerificationResult(False, "FAIL: execution.timeout_seconds must be a number > 0")
+    timeout_seconds = float(raw_timeout)
+
+    atol, rtol, tol_err = _parse_tolerances(verification)
+    if tol_err is not None:
+        return VerificationResult(False, tol_err)
+    assert atol is not None and rtol is not None
+
+    benchmark_runs = verification.get("benchmark_runs", 1)
+    if isinstance(benchmark_runs, bool) or not isinstance(benchmark_runs, int) or benchmark_runs < 1:
+        return VerificationResult(False, "FAIL: verification.benchmark_runs must be an integer >= 1")
+
+    if modern_build_cmd:
+        _, build_err = _run_shell_command(modern_build_cmd, working_dir, timeout_seconds, "modern_build_cmd")
+        if build_err is not None:
+            return VerificationResult(False, build_err)
+
+    first_run, run_err = _run_shell_command(modern_cmd, working_dir, timeout_seconds, "modern_run_cmd")
+    if run_err is not None:
+        return VerificationResult(False, run_err)
+    assert first_run is not None
+
+    actual_text, read_err = _read_actual_output(actual_output_spec, first_run.stdout, root, working_dir)
+    if read_err is not None:
+        return VerificationResult(False, read_err)
+    assert actual_text is not None
+
+    expected_text = golden_path.read_text(encoding="utf-8")
+    passed, msg, max_diff = _compare_outputs(expected_text, actual_text, atol, rtol)
+    if not passed:
+        return VerificationResult(False, msg, max_diff=max_diff)
+
+    modern_avg, bench_err = _benchmark_command(
+        modern_cmd,
+        working_dir,
+        timeout_seconds,
+        benchmark_runs,
+        "modern_run_cmd",
+        initial_elapsed=first_run.elapsed_seconds,
+    )
+    if bench_err is not None:
+        return VerificationResult(False, bench_err, max_diff=max_diff)
+    assert modern_avg is not None
+
+    legacy_avg: float | None = None
+    if legacy_cmd:
+        if legacy_build_cmd:
+            _, leg_build_err = _run_shell_command(
+                legacy_build_cmd, working_dir, timeout_seconds, "legacy_build_cmd"
+            )
+            if leg_build_err is not None:
+                return VerificationResult(False, leg_build_err, max_diff=max_diff)
+
+        legacy_avg, leg_err = _benchmark_command(
+            legacy_cmd, working_dir, timeout_seconds, benchmark_runs, "legacy_run_cmd"
+        )
+        if leg_err is not None:
+            return VerificationResult(False, leg_err, max_diff=max_diff)
+
+    if legacy_avg is not None:
+        speedup_str = f"{legacy_avg / modern_avg:.2f}x" if modern_avg > 0 else "N/A"
+        speed_line = (
+            f"SPEED: legacy_avg={legacy_avg:.4f}s modern_avg={modern_avg:.4f}s "
+            f"speedup={speedup_str} (runs={benchmark_runs})"
+        )
+    else:
+        speed_line = f"SPEED: modern_avg={modern_avg:.4f}s (runs={benchmark_runs}; legacy_run_cmd not set)"
+
+    return VerificationResult(
+        passed=True,
+        message=f"{msg}\n{speed_line}",
+        max_diff=max_diff,
+        legacy_avg_seconds=legacy_avg,
+        modern_avg_seconds=modern_avg,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        print("Usage: python tools/verify.py <path/to/connector.yaml>")
+        return 1
+
+    result = verify_connector(Path(args[0]))
+    print(result.message)
+    return 0 if result.passed else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
