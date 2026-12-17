@@ -15,8 +15,7 @@ if str(REPO_ROOT) not in sys.path:
 if str(MODERN_DIR) not in sys.path:
     sys.path.insert(0, str(MODERN_DIR))
 
-from compute_l2_norm import compute_l2_norm  # noqa: E402
-from step_heat import step_heat  # noqa: E402
+from heat1d import compute_l2_norm, step_heat  # noqa: E402
 from tools.verify import extract_numbers  # noqa: E402
 
 
@@ -40,7 +39,7 @@ def test_modern_heat1d_standalone_matches_golden_output() -> None:
     golden_path = REPO_ROOT / "examples" / "heat1d_c" / "tests" / "golden_output.txt"
     expected_nums = extract_numbers(golden_path.read_text(encoding="utf-8"))
 
-    run_script = MODERN_DIR / "run_heat1d.py"
+    run_script = MODERN_DIR / "heat1d.py"
     actual = subprocess.check_output([sys.executable, str(run_script)], text=True)
     actual_nums = extract_numbers(actual)
 

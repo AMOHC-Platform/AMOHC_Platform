@@ -87,6 +87,6 @@
 ---
 
 ## Next Session Handoff
-- **Current Task:** `AMO-15` complete (`T-01`, `T-02`, `T-03` all **`verified`**; 100% of `heat1d.c` routines covered)
+- **Current Task:** `AMO-15` complete (`T-01`, `T-02`, `T-03` all **`verified`** in `examples/heat1d_c/modern/heat1d.py`, mirroring `legacy/heat1d.c`)
 - **Blockers / Waiting On:** None (`AMO-15` ready for PR review)
 - **Next Command to Run:** `pytest` + `python tools/verify.py --sandbox connectors/heat1d_c/connector.yaml`

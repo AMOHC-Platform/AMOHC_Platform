@@ -16,7 +16,7 @@ execution:
   legacy_build_cmd: "gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror examples/heat1d_c/legacy/heat1d.c -o examples/heat1d_c/legacy/heat1d.exe -lm"
   legacy_run_cmd: "python -c \"import subprocess, sys; sys.exit(subprocess.call(['examples/heat1d_c/legacy/heat1d.exe']))\""
   modern_build_cmd: ""
-  modern_run_cmd: "python examples/heat1d_c/modern/run_heat1d.py"
+  modern_run_cmd: "python examples/heat1d_c/modern/heat1d.py"
   timeout_seconds: 30
 
 verification:
@@ -26,4 +26,4 @@ verification:
   rtol: 1.0e-6
   benchmark_runs: 3
 
-notes: "Milestone 1 first-routine port (step_heat only). Legacy heat1d.c remains strictly read-only."
+notes: "Full standalone Python port (mirrors legacy/heat1d.c as modern/heat1d.py). Legacy heat1d.c remains strictly read-only."

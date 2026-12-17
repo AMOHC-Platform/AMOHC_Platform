@@ -32,7 +32,7 @@ Never port a routine unless a human engineer has reviewed its scope and approved
 3. **Stop when unsure:** If any equation, assumption, or edge case is unclear, add it to *Open Questions* in `progress.md` and ask the engineer instead of guessing.
 
 ## 4. Convert One Routine at a Time
-1. Write converted code **only** inside `project.modern_output_path`.
+1. Write converted code **only** inside `project.modern_output_path`, mirroring `project.legacy_path`'s folder and module layout (e.g., `legacy/solver.c` → `modern/solver.py`) rather than dumping each routine into separate top-level files.
 2. Port **one** routine cleanly—preserve the math and behavior first; do **not** optimize prematurely before verification passes.
 3. Keep global files (`AGENTS.md`, `.agents/`, `connectors/_template/`) free of project-specific notes or tolerances.
 
