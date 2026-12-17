@@ -32,10 +32,15 @@ Follow these rules on **every** task in this repository:
   * `AMO-20` `[Chandrakanth]` *(needs `AMO-16, AMO-17, AMO-18`)*
   * `AMO-21` `[Nikhil]` *(needs `AMO-9, AMO-18, AMO-19`)*
   * `AMO-22` `[Nikhil]` **`nsCouette` Pilot Gate** *(needs `AMO-18, AMO-19, AMO-20, AMO-23`)*
+* **Milestone 3.5 (MME — Local Kanban & Manager Agent):**
+  * `AMO-24` `[Chandrakanth]` *(needs `AMO-13, AMO-23`)*
+  * `AMO-25` `[Nikhil]` *(needs `AMO-14, AMO-24`)* & `AMO-26` `[Chandrakanth]` *(needs `AMO-24`)*
+  * `AMO-27` `[Nikhil]` *(needs `AMO-16, AMO-21, AMO-25, AMO-26`)*
 * **Milestone 4 (Custom MCP Server — `[Nikhil]`):**
   * `AMO-10` *(needs `AMO-6, AMO-9`)* → `AMO-11` *(needs `AMO-10`)*
-* **Milestone 5 (Portfolio Docs Hosting — `[Nikhil]`):**
-  * `AMO-12` *(needs `AMO-9` + portfolio repo)*
+* **Milestone 5 (Portfolio Docs Hosting):**
+  * `AMO-12` `[Nikhil]` *(needs `AMO-9` + portfolio repo)*
+  * `AMO-28` `[Chandrakanth]` *(needs `AMO-9`)*
 
 ---
 
