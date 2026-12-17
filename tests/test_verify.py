@@ -1,0 +1,215 @@
+"""Unit tests for strict verification and runtime timing in tools/verify.py."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.verify import main, verify_connector  # noqa: E402
+
+
+def _make_connector(
+    tmp_path: Path,
+    golden_text: str,
+    modern_script_body: str,
+    *,
+    legacy_script_body: str = "print('1.0 2.0')",
+    actual_output_path: str = "stdout",
+    atol: float = 1.0e-6,
+    rtol: float = 1.0e-6,
+    timeout_seconds: float = 5.0,
+    benchmark_runs: int = 2,
+) -> Path:
+    """Create an isolated temporary connector.yaml with legacy, modern, and golden files."""
+    legacy_file = tmp_path / "legacy.py"
+    legacy_file.write_text(legacy_script_body, encoding="utf-8")
+
+    modern_file = tmp_path / "modern.py"
+    modern_file.write_text(modern_script_body, encoding="utf-8")
+
+    golden_file = tmp_path / "golden_output.txt"
+    golden_file.write_text(golden_text, encoding="utf-8")
+
+    config = {
+        "project": {
+            "name": "verify_test",
+            "legacy_language": "python",
+            "target_language": "python",
+            "legacy_path": str(legacy_file),
+            "modern_output_path": str(modern_file),
+            "license": "MIT",
+            "license_confirmed": True,
+            "ai_sharing_allowed": True,
+        },
+        "execution": {
+            "working_dir": str(tmp_path),
+            "legacy_build_cmd": "",
+            "legacy_run_cmd": f'"{sys.executable}" "{legacy_file}"',
+            "modern_build_cmd": "",
+            "modern_run_cmd": f'"{sys.executable}" "{modern_file}"',
+            "timeout_seconds": timeout_seconds,
+        },
+        "verification": {
+            "golden_output_path": str(golden_file),
+            "actual_output_path": actual_output_path,
+            "atol": atol,
+            "rtol": rtol,
+            "benchmark_runs": benchmark_runs,
+        },
+    }
+
+    connector_path = tmp_path / "connector.yaml"
+    connector_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return connector_path
+
+
+def test_exact_match_passes_and_reports_speedup(tmp_path: Path, capsys) -> None:
+    """Exact numerical output should PASS and print legacy vs. modern speedup."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="step=1 value=10.5\n",
+        modern_script_body="print('step=1 value=10.5')\n",
+        legacy_script_body="print('step=1 value=10.5')\n",
+    )
+    exit_code = main([str(connector)])
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "PASS:" in out
+    assert "SPEED: legacy_avg=" in out
+    assert "modern_avg=" in out
+    assert "speedup=" in out
+
+
+def test_small_rounding_within_atol_and_rtol_passes(tmp_path: Path) -> None:
+    """Small rounding differences inside |new - old| <= atol + rtol * |old| must PASS."""
+    # For 1.0e8 with rtol=1e-6 and atol=1e-6, allowed diff is 100.000001; diff=50.0 passes.
+    connector = _make_connector(
+        tmp_path,
+        golden_text="tiny=0.0 huge=100000000.0\n",
+        modern_script_body="print('tiny=5e-7 huge=100000050.0')\n",
+        legacy_script_body="print('tiny=0.0 huge=100000000.0')\n",
+        atol=1.0e-6,
+        rtol=1.0e-6,
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is True
+    assert result.message.startswith("PASS:")
+
+
+def test_file_output_via_actual_output_path_passes(tmp_path: Path) -> None:
+    """Verifier should read and pass numeric output written to actual_output_path."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="1.25 2.50\n",
+        modern_script_body=(
+            "from pathlib import Path\n"
+            "Path('out.txt').write_text('1.25 2.50\\n', encoding='utf-8')\n"
+        ),
+        actual_output_path="out.txt",
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is True
+    assert "PASS:" in result.message
+
+
+def test_missing_actual_output_file_fails(tmp_path: Path) -> None:
+    """Missing actual_output_path file must FAIL instead of falling back to stdout."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="1.25 2.50\n",
+        modern_script_body="print('1.25 2.50')\n",
+        actual_output_path="missing_out.txt",
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "not found" in result.message.lower()
+
+
+@pytest.mark.parametrize(
+    "bad_output",
+    [
+        "step=1 value=NaN\n",
+        "step=1 value=nan\n",
+        "step=1 value=Inf\n",
+        "step=1 value=-Inf\n",
+        "step=1 value=1e500\n",
+    ],
+)
+def test_nan_inf_and_overflow_fail(tmp_path: Path, bad_output: str) -> None:
+    """Any NaN, Inf, -Inf, or float overflow token must immediately FAIL."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="step=1 value=1.0\n",
+        modern_script_body=f"print({bad_output.strip()!r})\n",
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "non-finite" in result.message.lower()
+
+
+def test_empty_output_and_crash_fail(tmp_path: Path) -> None:
+    """Empty stdout and non-zero exit codes must both FAIL."""
+    empty_connector = _make_connector(
+        tmp_path,
+        golden_text="1.0\n",
+        modern_script_body="pass\n",
+    )
+    empty_res = verify_connector(empty_connector, base_dir=tmp_path)
+    assert empty_res.passed is False
+    assert "empty" in empty_res.message.lower()
+
+    crash_connector = _make_connector(
+        tmp_path,
+        golden_text="1.0\n",
+        modern_script_body="import sys; sys.stderr.write('boom\\n'); sys.exit(2)\n",
+    )
+    crash_res = verify_connector(crash_connector, base_dir=tmp_path)
+    assert crash_res.passed is False
+    assert "exited with code 2" in crash_res.message
+
+
+def test_count_mismatch_fails(tmp_path: Path) -> None:
+    """Different number of printed values than golden output must FAIL."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="1.0 2.0 3.0\n",
+        modern_script_body="print('1.0 2.0')\n",
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "count mismatch" in result.message.lower()
+
+
+def test_value_outside_tolerance_fails(tmp_path: Path, capsys) -> None:
+    """A wrong number outside atol + rtol * |old| must FAIL with exit code 1."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="1.0 2.0\n",
+        modern_script_body="print('1.0 2.5')\n",
+        atol=1.0e-6,
+        rtol=1.0e-6,
+    )
+    exit_code = main([str(connector)])
+    out = capsys.readouterr().out
+    assert exit_code == 1
+    assert "FAIL: Value mismatch" in out
+
+
+def test_timeout_fails(tmp_path: Path) -> None:
+    """A process exceeding execution.timeout_seconds must FAIL cleanly."""
+    connector = _make_connector(
+        tmp_path,
+        golden_text="1.0\n",
+        modern_script_body="import time; time.sleep(2.0); print('1.0')\n",
+        timeout_seconds=0.1,
+    )
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "timed out" in result.message.lower()
