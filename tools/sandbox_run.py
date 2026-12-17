@@ -1,0 +1,292 @@
+"""Host-independent sandbox command runner (Docker, Podman, and WSL 2 bridge)."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_IMAGE = "amohc-sandbox:latest"
+CONTAINER_BACKENDS = ("docker", "podman")
+ALL_BACKENDS = ("auto", "docker", "podman", "wsl")
+
+
+@dataclass(frozen=True)
+class SandboxResult:
+    """Captured result from executing a command inside a sandbox backend."""
+
+    returncode: int
+    stdout: str
+    stderr: str
+    elapsed_seconds: float
+    backend: str
+    timed_out: bool = False
+
+
+def windows_to_wsl_path(path: Path) -> str:
+    """Convert a Windows path (e.g., C:\\Users\\name) to a WSL /mnt/c/... path."""
+    resolved = path.resolve()
+    raw = str(resolved)
+    match = re.match(r"^([A-Za-z]):[\\/](.*)$", raw)
+    if match:
+        drive = match.group(1).lower()
+        rest = match.group(2).replace("\\", "/")
+        return f"/mnt/{drive}/{rest}" if rest else f"/mnt/{drive}"
+    return resolved.as_posix()
+
+
+def _docker_like_available(engine: str) -> bool:
+    return shutil.which(engine) is not None
+
+
+def _wsl_distro_available() -> bool:
+    if sys.platform != "win32" or shutil.which("wsl") is None:
+        return False
+    try:
+        probe = subprocess.run(
+            ["wsl", "-l", "-q"],
+            capture_output=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if probe.returncode != 0:
+        return False
+    # wsl -l -q outputs UTF-16LE on Windows; strip nulls and check for any distro name.
+    decoded = probe.stdout.decode("utf-16-le", errors="ignore").replace("\x00", "").strip()
+    if not decoded:
+        decoded = probe.stdout.decode("utf-8", errors="ignore").strip()
+    return bool(decoded)
+
+
+def resolve_backend(requested: str = "auto", require_container: bool = False) -> str:
+    """Pick an available sandbox backend or raise ValueError if none is usable."""
+    backend = requested.strip().lower()
+    if backend not in ALL_BACKENDS:
+        raise ValueError(f"Unsupported sandbox backend '{requested}'. Choose from: {', '.join(ALL_BACKENDS)}")
+
+    if backend in CONTAINER_BACKENDS:
+        if not _docker_like_available(backend):
+            raise RuntimeError(
+                f"Sandbox backend '{backend}' requested, but `{backend}` CLI was not found on PATH."
+            )
+        return backend
+
+    if backend == "wsl":
+        if require_container:
+            raise RuntimeError("Strict container isolation requested, which `wsl` backend does not provide.")
+        if not _wsl_distro_available():
+            raise RuntimeError(
+                "Sandbox backend 'wsl' requested, but no WSL Linux distribution is installed/available."
+            )
+        return "wsl"
+
+    # Auto mode: prefer full container isolation (docker -> podman), then WSL bridge on Windows.
+    for engine in CONTAINER_BACKENDS:
+        if _docker_like_available(engine):
+            return engine
+    if not require_container and _wsl_distro_available():
+        return "wsl"
+
+    raise RuntimeError(
+        "No sandbox runtime found. Install Docker, Podman, or (on Windows) a WSL Linux distribution."
+    )
+
+
+def build_container_command(
+    engine: str,
+    cmd: str,
+    workspace_root: Path,
+    working_dir: Path,
+    *,
+    image: str = DEFAULT_IMAGE,
+    legacy_path: Path | None = None,
+    container_name: str | None = None,
+) -> list[str]:
+    """Build a hardened docker/podman run command with :ro legacy mount and no network."""
+    ws_abs = workspace_root.resolve()
+    wd_abs = working_dir.resolve()
+    name = container_name or f"amohc-sandbox-{uuid.uuid4().hex[:12]}"
+
+    try:
+        wd_rel = wd_abs.relative_to(ws_abs).as_posix()
+        container_wd = "/workspace" if wd_rel == "." else f"/workspace/{wd_rel}"
+    except ValueError:
+        container_wd = "/workspace"
+
+    args = [
+        engine,
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--network=none",
+        "--user",
+        "amohc",
+        "-v",
+        f"{ws_abs}:/workspace",
+    ]
+
+    if legacy_path is not None:
+        leg_abs = legacy_path.resolve()
+        try:
+            leg_rel = leg_abs.relative_to(ws_abs).as_posix()
+            target_mount = "/workspace" if leg_rel == "." else f"/workspace/{leg_rel}"
+        except ValueError:
+            target_mount = "/legacy_ro"
+        args.extend(["-v", f"{leg_abs}:{target_mount}:ro"])
+
+    args.extend(["-w", container_wd, image, "/bin/sh", "-lc", cmd])
+    return args
+
+
+def build_wsl_command(cmd: str, working_dir: Path) -> list[str]:
+    """Build a WSL 2 command running inside the translated Linux working directory."""
+    wsl_wd = windows_to_wsl_path(working_dir)
+    inner = f"cd {shlex.quote(wsl_wd)} && {cmd}"
+    return ["wsl", "-e", "bash", "-lc", inner]
+
+
+def build_image(
+    workspace_root: Path,
+    *,
+    engine: str = "docker",
+    image: str = DEFAULT_IMAGE,
+    dockerfile: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Build the AMOHC sandbox container image using docker or podman."""
+    df_path = dockerfile or (workspace_root / "docker" / "Dockerfile.sandbox")
+    return subprocess.run(
+        [engine, "build", "-f", str(df_path), "-t", image, str(workspace_root)],
+        capture_output=True,
+        text=True,
+    )
+
+
+def run_in_sandbox(
+    cmd: str,
+    workspace_root: Path,
+    working_dir: Path | None = None,
+    *,
+    backend: str = "auto",
+    timeout_seconds: float = 30.0,
+    image: str = DEFAULT_IMAGE,
+    legacy_path: Path | None = None,
+    require_container: bool = False,
+) -> SandboxResult:
+    """Execute a shell command inside the selected sandbox backend with timeout enforcement."""
+    resolved_wd = working_dir if working_dir is not None else workspace_root
+    chosen = resolve_backend(backend, require_container=require_container)
+
+    container_name: str | None = None
+    if chosen in CONTAINER_BACKENDS:
+        container_name = f"amohc-sandbox-{uuid.uuid4().hex[:12]}"
+        argv = build_container_command(
+            chosen,
+            cmd,
+            workspace_root,
+            resolved_wd,
+            image=image,
+            legacy_path=legacy_path,
+            container_name=container_name,
+        )
+    else:
+        argv = build_wsl_command(cmd, resolved_wd)
+
+    start = time.perf_counter()
+    try:
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        elapsed = time.perf_counter() - start
+        if chosen in CONTAINER_BACKENDS and container_name is not None:
+            subprocess.run([chosen, "rm", "-f", container_name], capture_output=True)
+        stdout_text = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        stderr_text = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return SandboxResult(
+            returncode=124,
+            stdout=stdout_text,
+            stderr=stderr_text,
+            elapsed_seconds=elapsed,
+            backend=chosen,
+            timed_out=True,
+        )
+
+    elapsed = time.perf_counter() - start
+    return SandboxResult(
+        returncode=completed.returncode,
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+        elapsed_seconds=elapsed,
+        backend=chosen,
+        timed_out=False,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run commands in an AMOHC sandbox (Docker/Podman/WSL).")
+    parser.add_argument("--cmd", help="Shell command to execute inside the sandbox")
+    parser.add_argument("--backend", default="auto", choices=ALL_BACKENDS, help="Sandbox backend")
+    parser.add_argument("--workdir", default=".", help="Working directory on host")
+    parser.add_argument("--legacy-path", default=None, help="Optional legacy path to mount read-only")
+    parser.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds")
+    parser.add_argument("--image", default=DEFAULT_IMAGE, help="Container image tag")
+    parser.add_argument("--build-image", action="store_true", help="Build container image before running")
+    parser.add_argument("--require-container", action="store_true", help="Reject non-container backends")
+    args = parser.parse_args(argv)
+
+    root = Path.cwd()
+    if args.build_image:
+        try:
+            engine = resolve_backend(args.backend if args.backend != "auto" else "auto", require_container=True)
+        except RuntimeError as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        res = build_image(root, engine=engine, image=args.image)
+        if res.returncode != 0:
+            print(f"FAIL: Image build failed:\n{res.stderr.strip()}")
+            return 1
+        print(f"PASS: Built {args.image} with {engine}.")
+        if not args.cmd:
+            return 0
+
+    if not args.cmd:
+        parser.error("--cmd is required unless --build-image is used alone")
+
+    try:
+        result = run_in_sandbox(
+            args.cmd,
+            workspace_root=root,
+            working_dir=Path(args.workdir),
+            backend=args.backend,
+            timeout_seconds=args.timeout,
+            image=args.image,
+            legacy_path=Path(args.legacy_path) if args.legacy_path else None,
+            require_container=args.require_container,
+        )
+    except (RuntimeError, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    if result.stdout:
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end="" if result.stderr.endswith("\n") else "\n")
+    if result.timed_out:
+        print(f"FAIL: Sandbox command timed out after {args.timeout:g}s (backend={result.backend})")
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

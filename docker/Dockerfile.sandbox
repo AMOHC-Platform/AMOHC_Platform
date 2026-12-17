@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential gfortran \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+COPY requirements-dev.txt /tmp/requirements-dev.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt \
+    && rm -f /tmp/requirements-dev.txt
+
+RUN groupadd -g 1000 amohc \
+    && useradd -m -u 1000 -g amohc -s /bin/bash amohc
+
+USER amohc
+CMD ["/bin/bash"]

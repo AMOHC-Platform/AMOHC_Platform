@@ -1,0 +1,13 @@
+.git/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.o
+*.obj
+*.mod
+*.exe
+*.out
+actual_output*.txt
