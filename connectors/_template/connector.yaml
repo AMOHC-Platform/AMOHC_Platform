@@ -1,0 +1,29 @@
+# Codebase Connector Configuration Template
+# Copy this file to connectors/<project_name>/connector.yaml and fill in your project details.
+
+project:
+  name: ""                 # Short name for this legacy codebase (e.g., heat1d_c, ocean_solver)
+  legacy_language: ""      # Primary legacy language (e.g., c, fortran, cpp, mixed)
+  target_language: ""      # Desired modern language/runtime (e.g., python, c, cpp, rust, julia)
+  legacy_path: ""          # Path to original legacy source code (strictly read-only; never edited)
+  modern_output_path: ""   # Folder where converted modern code is written
+  license: ""              # Software license of legacy code (e.g., MIT, BSD-3-Clause, GPL-3.0)
+  license_confirmed: false # Must be true after a human confirms the license terms
+  ai_sharing_allowed: false # Must be true after confirming code may be sent to the AI coding tool
+
+execution:
+  working_dir: "."         # Working directory where build and run commands execute
+  legacy_build_cmd: ""     # Command to compile legacy code (leave blank if interpreted)
+  legacy_run_cmd: ""       # Command that runs original legacy code and produces baseline output
+  modern_build_cmd: ""     # Command to compile modern code (leave blank for interpreted like Python)
+  modern_run_cmd: ""       # Command that runs converted modern code to verify outputs
+  timeout_seconds: 30      # Max seconds allowed per run before hanging processes fail
+
+verification:
+  golden_output_path: ""   # Path to trusted baseline output saved from the untouched legacy code
+  actual_output_path: "stdout" # "stdout" if modern_run_cmd prints results, or path to output file
+  atol: 1.0e-6             # Absolute tolerance: allowed raw difference |new - old| (human-approved)
+  rtol: 1.0e-6             # Relative tolerance: allowed fractional difference |new - old| / |old| (human-approved)
+  benchmark_runs: 3        # Number of runs averaged to compare legacy vs. modern runtime speed
+
+notes: ""                  # Optional: project-specific context (keep here, never in AGENTS.md or skills)

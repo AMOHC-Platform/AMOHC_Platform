@@ -41,8 +41,9 @@ Follow these rules on **every** task in this repository:
 
 ## 1. Change Branches for Every Ticket (One Ticket, One Branch, One PR)
 * Every task maps to a Linear ticket (`AMO-<number>`, e.g., `AMO-11`).
-* **Never commit directly to `main` or `clean-start`** unless the user explicitly tells you to.
-* **Always change branches before editing files:** Check your current branch (`git branch --show-current`). Before starting a new ticket, switch to the base branch, pull latest changes, and create/checkout a new branch with `AMO-<number>` in the branch name:
+* **Never commit directly to `main`** unless the user explicitly tells you to.
+* **Always change branches before editing files:** Check your current branch (`git branch --show-current`). Before starting a new ticket, switch to `main`, pull latest changes, and create/checkout a new branch with `AMO-<number>` in the branch name.
+* **Rebase existing branches instead of deleting them:** If a branch for the ticket already exists, keep your work and rebase it onto the latest `main` (`git checkout <branch>`, then `git rebase main`). Only delete a branch *after* its PR is merged.
 
 ```text
 git checkout main
