@@ -10,10 +10,66 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 
 1. **Auto-Connect (`Start`):** An HPC engineer opens Antigravity or Claude Code on any legacy repo (`Fortran / C / C++ / MPI / GPU / Slurm`), confirms the license, captures a **Golden Baseline**, and plugs in custom lab tools if needed via the **Extensible Tool Harness**.
 2. **Understand Before Coding (`Lab Machine`):** AMOHC builds the dependency graph, extracts science and exact source line citations into a private Knowledge Base.
-3. **Human Gate (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**.
+3. **Human Gate & Missing-Tool Auto-PR (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**. If a needed tool doesn't exist in AMOHC yet (e.g., HDF5 or Slurm helper), the engineer can approve adding it right through the MME app, which scaffolds it and **automatically opens a Pull Request** to contribute reusable tools back to AMOHC.
 4. **Manager + Specialist Agents (`Lab Machine`):** The **Manager** dispatches approved tickets to **Porter** (1 routine at a time), **Verifier** (`atol`/`rtol`, `NaN`/Crash/Timeout = `FAIL`, runtime speedup), and **Optimizer** (*only* after `PASS`), protected by planted-bug benchmarks and CI locks.
-5. **Privacy Filter → Central Evolving Brain (`Online`):** Sanitized Lesson Cards (with zero lab code) go through PR review into the shared brain so AMOHC learns from every project.
-6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, templates, and past lessons back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
+6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+
+## Platform Inventory (What Exists vs. Planned)
+
+Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on the Linear roadmap.
+
+### 1. Agents (`6` Specialist Roles inside Antigravity / Claude Code)
+AMOHC does **not** run custom LLM APIs—your AI editor runs these roles using `.agents/skills/`:
+1. **Manager (`mme-manager`)** — *Planned (`AMO-25`)* — Reads `board.json` and dispatches **only** human-approved tickets in dependency order.
+2. **Mapper (`map-codebase`)** — *Planned (`AMO-14`)* — Maps every source file, routine, and dependency edge.
+3. **Extractor (`extract-knowledge`)** — *Planned (`AMO-14`)* — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
+4. **Porter (`port-routine`)** — **`Ready` (`AMO-6`)** — Converts one approved routine at a time without altering the science or legacy files.
+5. **Verifier (`verify-and-benchmark`)** — **`Ready` (`AMO-6`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
+6. **Optimizer** *(Step 7 role)* — *Planned (`AMO-15`)* — Improves performance **only** after correctness passes, then re-verifies.
+
+---
+
+### 2. Tools (`2` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
+Deterministic scripts run on the lab's machine so AI never guesses math or checks:
+1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
+2. `tools/verify.py` — **`Ready` (upgrading in `AMO-5`, `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`) and measures speed.
+3. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
+4. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
+5. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
+6. `tools/mme_board.py` — *Planned (`AMO-24`)* — Generates local Kanban tickets (`board.json`) and enforces `approved_by_human == true`.
+7. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context, approving tickets, and requesting missing tools (triggering an auto-PR for reusable tools).
+8. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
+9. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
+* **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
+
+---
+
+### 3. Workflows (`1` Core 7-Step Flow + `9` Playbooks + `2` Automated CI Pipelines)
+* **7-Step Modernization Workflow (how every codebase is ported):**
+  1. Build & run legacy code; save golden outputs.
+  2. Map files/routines & build dependency graph.
+  3. Extract knowledge with source line citations (ask engineer when unsure).
+  4. Plan bottom-up order & get **human approval** (MME Kanban).
+  5. Port one routine at a time.
+  6. Verify correctness & speed; fix and repeat.
+  7. Optimize **only** after correctness passes.
+* **AI Skill Playbooks (`.agents/skills/` — `2` Ready, `7` Planned):**
+  * **`Ready`:** `port-routine`, `verify-and-benchmark`
+  * **`Planned`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
+* **Automated GitHub CI Workflows (`.github/workflows/` — `2` Planned):**
+  1. Verification & Planted-Bug Benchmark CI (`AMO-8`, `AMO-20`)
+  2. Portfolio Docs Auto-Sync (`AMO-28`) → refreshes `nikhilchakravarthy.me/amohc` on `main` merge
+
+---
+
+### 4. Lesson Cards & Self-Evolving Central Brain (`knowledge_base/lessons/` — `0` on Disk Yet; Initial Seeds in `AMO-23`)
+A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `symptom`, `root_cause`, `rule`, `regression_check`) distilled from real failures—containing **zero** lab code or local file paths—forming AMOHC's **Self-Evolving Central Brain** so every user run makes future runs smarter.
+* **Planned starter seeds (`AMO-23`):**
+  1. **YAML scientific notation (`1e-6` vs `1.0e-6`):** YAML 1.1 parses `1e-6` as text instead of a float unless written with a decimal.
+  2. **`NaN` / `Inf` silent-pass guard:** Never let regex number extractors skip `NaN` or `Inf`.
+  3. **Fortran vs. Python indexing:** Catch 1-based vs. 0-based bounds and column-major array layout traps.
+* **Continuous growth (`AMO-31` + `AMO-32`):** Every new real-world `FAIL` → fix → `PASS` cycle can distill a new privacy-checked Lesson Card via PR and serve it through the MCP server.
 
 ## What We Are Building
 Instead of asking an AI to rewrite an entire legacy codebase in one go, we are building a structured environment where AI agents can:
@@ -25,8 +81,8 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 ## Where to Start (Home Base)
 Whenever you open this repository, start here and follow the current stage:
 
-- **Current branch:** `main` (`clean-start` is merged into `main`)
-- **Current stage:** Stage 1 — Clean slate & pick one small sample program to test
+- **Current branch:** `main`
+- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-4`, `AMO-6` complete; `AMO-5`, `AMO-7`..`AMO-9` active)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
