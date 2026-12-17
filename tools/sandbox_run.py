@@ -30,14 +30,20 @@ class SandboxResult:
     timed_out: bool = False
 
 
-def windows_to_wsl_path(path: Path) -> str:
+def windows_to_wsl_path(path: Path | str) -> str:
     """Convert a Windows path (e.g., C:\\Users\\name) to a WSL /mnt/c/... path."""
-    resolved = path.resolve()
-    raw = str(resolved)
+    raw = str(path)
     match = re.match(r"^([A-Za-z]):[\\/](.*)$", raw)
     if match:
         drive = match.group(1).lower()
         rest = match.group(2).replace("\\", "/")
+        return f"/mnt/{drive}/{rest}" if rest else f"/mnt/{drive}"
+    resolved = Path(raw).resolve()
+    raw_resolved = str(resolved)
+    match_resolved = re.match(r"^([A-Za-z]):[\\/](.*)$", raw_resolved)
+    if match_resolved:
+        drive = match_resolved.group(1).lower()
+        rest = match_resolved.group(2).replace("\\", "/")
         return f"/mnt/{drive}/{rest}" if rest else f"/mnt/{drive}"
     return resolved.as_posix()
 
@@ -95,6 +101,10 @@ def resolve_backend(requested: str = "auto", require_container: bool = False) ->
     if not require_container and _wsl_distro_available():
         return "wsl"
 
+    if require_container:
+        raise RuntimeError(
+            "No container sandbox runtime found (Docker or Podman required for strict isolation)."
+        )
     raise RuntimeError(
         "No sandbox runtime found. Install Docker, Podman, or (on Windows) a WSL Linux distribution."
     )

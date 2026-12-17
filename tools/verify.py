@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import math
 import re
 import statistics
@@ -12,11 +13,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 try:
     import yaml
 except ImportError:
     print("FAIL: Missing PyYAML. Install it with: pip install -r requirements-dev.txt")
     sys.exit(1)
+
+from tools.sandbox_run import ALL_BACKENDS, run_in_sandbox  # noqa: E402
 
 NON_FINITE_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])(?:[+-]?(?:nan|inf|infinity)(?:\([^)]*\))?|[+-]?1\.#(?:inf|ind|qnan|snan)[0-9]*)(?![A-Za-z0-9_])",
@@ -31,6 +38,7 @@ class CommandResult:
     stdout: str
     stderr: str
     elapsed_seconds: float
+    sandbox_backend: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,8 +80,38 @@ def _run_shell_command(
     cwd: Path,
     timeout_seconds: float,
     label: str,
+    *,
+    workspace_root: Path | None = None,
+    sandbox_backend: str | None = None,
+    legacy_path: Path | None = None,
 ) -> tuple[CommandResult | None, str | None]:
-    """Execute a shell command with timeout enforcement and wall-clock timing."""
+    """Execute a shell command locally or inside the configured sandbox backend."""
+    if sandbox_backend is not None:
+        try:
+            sb_res = run_in_sandbox(
+                cmd,
+                workspace_root=workspace_root if workspace_root is not None else cwd,
+                working_dir=cwd,
+                backend=sandbox_backend,
+                timeout_seconds=timeout_seconds,
+                legacy_path=legacy_path,
+            )
+        except (RuntimeError, ValueError) as exc:
+            return None, f"FAIL: {exc}"
+
+        if sb_res.timed_out:
+            return None, f"FAIL: {label} timed out after {timeout_seconds:g}s (sandbox={sb_res.backend})"
+        if sb_res.returncode != 0:
+            detail = sb_res.stderr.strip()
+            suffix = f"\n{detail}" if detail else ""
+            return None, f"FAIL: {label} exited with code {sb_res.returncode} (sandbox={sb_res.backend}){suffix}"
+        return CommandResult(
+            stdout=sb_res.stdout,
+            stderr=sb_res.stderr,
+            elapsed_seconds=sb_res.elapsed_seconds,
+            sandbox_backend=sb_res.backend,
+        ), None
+
     start = time.perf_counter()
     try:
         completed = subprocess.run(
@@ -195,23 +233,38 @@ def _benchmark_command(
     timeout_seconds: float,
     runs: int,
     label: str,
+    *,
     initial_elapsed: float | None = None,
-) -> tuple[float | None, str | None]:
+    workspace_root: Path | None = None,
+    sandbox_backend: str | None = None,
+    legacy_path: Path | None = None,
+) -> tuple[float | None, str | None, str | None]:
     """Measure average execution time over the requested number of runs."""
     timings: list[float] = []
+    used_backend: str | None = None
     remaining = runs
     if initial_elapsed is not None:
         timings.append(initial_elapsed)
         remaining -= 1
 
     for _ in range(remaining):
-        result, err = _run_shell_command(cmd, cwd, timeout_seconds, label)
+        result, err = _run_shell_command(
+            cmd,
+            cwd,
+            timeout_seconds,
+            label,
+            workspace_root=workspace_root,
+            sandbox_backend=sandbox_backend,
+            legacy_path=legacy_path,
+        )
         if err is not None:
-            return None, err
+            return None, None, err
         assert result is not None
         timings.append(result.elapsed_seconds)
+        if result.sandbox_backend is not None:
+            used_backend = result.sandbox_backend
 
-    return statistics.mean(timings), None
+    return statistics.mean(timings), used_backend, None
 
 
 def _parse_tolerances(verification: dict[str, Any]) -> tuple[float | None, float | None, str | None]:
@@ -231,7 +284,23 @@ def _parse_tolerances(verification: dict[str, Any]) -> tuple[float | None, float
     return float(raw_atol), float(raw_rtol), None
 
 
-def verify_connector(connector_path: Path, base_dir: Path | None = None) -> VerificationResult:
+def _resolve_sandbox_option(cli_backend: str | None, execution: dict[str, Any]) -> str | None:
+    """Resolve sandbox backend from CLI flags or optional execution.sandbox config."""
+    if cli_backend is not None:
+        return cli_backend
+    raw = execution.get("sandbox")
+    if raw is True:
+        return "auto"
+    if isinstance(raw, str) and raw.strip() and raw.strip().lower() not in ("false", "none", "off"):
+        return raw.strip().lower()
+    return None
+
+
+def verify_connector(
+    connector_path: Path,
+    base_dir: Path | None = None,
+    sandbox_backend: str | None = None,
+) -> VerificationResult:
     """Run build (if configured), numerical verification, and speed benchmarking."""
     root = base_dir if base_dir is not None else Path.cwd()
 
@@ -246,6 +315,7 @@ def verify_connector(connector_path: Path, base_dir: Path | None = None) -> Veri
     if not isinstance(config, dict):
         return VerificationResult(False, "FAIL: Connector file must contain a YAML mapping")
 
+    project = config.get("project") if isinstance(config.get("project"), dict) else {}
     execution = config.get("execution")
     verification = config.get("verification")
     if not isinstance(execution, dict) or not isinstance(verification, dict):
@@ -274,6 +344,15 @@ def verify_connector(connector_path: Path, base_dir: Path | None = None) -> Veri
     if not golden_path.is_file():
         return VerificationResult(False, f"FAIL: Golden output file not found: {golden_root}")
 
+    legacy_path: Path | None = None
+    legacy_path_raw = str(project.get("legacy_path", "")).strip()
+    if legacy_path_raw:
+        cand = _resolve_path(legacy_path_raw, root)
+        if cand.exists():
+            legacy_path = cand
+
+    effective_sandbox = _resolve_sandbox_option(sandbox_backend, execution)
+
     raw_timeout = execution.get("timeout_seconds", 30)
     if not _is_valid_number(raw_timeout) or float(raw_timeout) <= 0:
         return VerificationResult(False, "FAIL: execution.timeout_seconds must be a number > 0")
@@ -289,14 +368,31 @@ def verify_connector(connector_path: Path, base_dir: Path | None = None) -> Veri
         return VerificationResult(False, "FAIL: verification.benchmark_runs must be an integer >= 1")
 
     if modern_build_cmd:
-        _, build_err = _run_shell_command(modern_build_cmd, working_dir, timeout_seconds, "modern_build_cmd")
+        _, build_err = _run_shell_command(
+            modern_build_cmd,
+            working_dir,
+            timeout_seconds,
+            "modern_build_cmd",
+            workspace_root=root,
+            sandbox_backend=effective_sandbox,
+            legacy_path=legacy_path,
+        )
         if build_err is not None:
             return VerificationResult(False, build_err)
 
-    first_run, run_err = _run_shell_command(modern_cmd, working_dir, timeout_seconds, "modern_run_cmd")
+    first_run, run_err = _run_shell_command(
+        modern_cmd,
+        working_dir,
+        timeout_seconds,
+        "modern_run_cmd",
+        workspace_root=root,
+        sandbox_backend=effective_sandbox,
+        legacy_path=legacy_path,
+    )
     if run_err is not None:
         return VerificationResult(False, run_err)
     assert first_run is not None
+    used_backend = first_run.sandbox_backend
 
     actual_text, read_err = _read_actual_output(actual_output_spec, first_run.stdout, root, working_dir)
     if read_err is not None:
@@ -308,41 +404,65 @@ def verify_connector(connector_path: Path, base_dir: Path | None = None) -> Veri
     if not passed:
         return VerificationResult(False, msg, max_diff=max_diff)
 
-    modern_avg, bench_err = _benchmark_command(
+    modern_avg, bench_backend, bench_err = _benchmark_command(
         modern_cmd,
         working_dir,
         timeout_seconds,
         benchmark_runs,
         "modern_run_cmd",
         initial_elapsed=first_run.elapsed_seconds,
+        workspace_root=root,
+        sandbox_backend=effective_sandbox,
+        legacy_path=legacy_path,
     )
     if bench_err is not None:
         return VerificationResult(False, bench_err, max_diff=max_diff)
     assert modern_avg is not None
+    if bench_backend is not None:
+        used_backend = bench_backend
 
     legacy_avg: float | None = None
     if legacy_cmd:
         if legacy_build_cmd:
             _, leg_build_err = _run_shell_command(
-                legacy_build_cmd, working_dir, timeout_seconds, "legacy_build_cmd"
+                legacy_build_cmd,
+                working_dir,
+                timeout_seconds,
+                "legacy_build_cmd",
+                workspace_root=root,
+                sandbox_backend=effective_sandbox,
+                legacy_path=legacy_path,
             )
             if leg_build_err is not None:
                 return VerificationResult(False, leg_build_err, max_diff=max_diff)
 
-        legacy_avg, leg_err = _benchmark_command(
-            legacy_cmd, working_dir, timeout_seconds, benchmark_runs, "legacy_run_cmd"
+        legacy_avg, leg_backend, leg_err = _benchmark_command(
+            legacy_cmd,
+            working_dir,
+            timeout_seconds,
+            benchmark_runs,
+            "legacy_run_cmd",
+            workspace_root=root,
+            sandbox_backend=effective_sandbox,
+            legacy_path=legacy_path,
         )
         if leg_err is not None:
             return VerificationResult(False, leg_err, max_diff=max_diff)
+        if leg_backend is not None:
+            used_backend = leg_backend
 
+    sandbox_suffix = f", sandbox={used_backend}" if used_backend is not None else ""
     if legacy_avg is not None:
         speedup_str = f"{legacy_avg / modern_avg:.2f}x" if modern_avg > 0 else "N/A"
         speed_line = (
             f"SPEED: legacy_avg={legacy_avg:.4f}s modern_avg={modern_avg:.4f}s "
-            f"speedup={speedup_str} (runs={benchmark_runs})"
+            f"speedup={speedup_str} (runs={benchmark_runs}{sandbox_suffix})"
         )
     else:
-        speed_line = f"SPEED: modern_avg={modern_avg:.4f}s (runs={benchmark_runs}; legacy_run_cmd not set)"
+        speed_line = (
+            f"SPEED: modern_avg={modern_avg:.4f}s "
+            f"(runs={benchmark_runs}; legacy_run_cmd not set{sandbox_suffix})"
+        )
 
     return VerificationResult(
         passed=True,
@@ -354,12 +474,35 @@ def verify_connector(connector_path: Path, base_dir: Path | None = None) -> Veri
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("Usage: python tools/verify.py <path/to/connector.yaml>")
+    raw_args = sys.argv[1:] if argv is None else argv
+    if not raw_args:
+        print("Usage: python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>")
         return 1
 
-    result = verify_connector(Path(args[0]))
+    parser = argparse.ArgumentParser(
+        prog="verify.py",
+        description="Verify converted modern code against golden output and measure speed.",
+    )
+    parser.add_argument("connector_path", help="Path to connector.yaml")
+    parser.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="Run build and execution commands inside AMOHC sandbox (Docker/Podman/WSL)",
+    )
+    parser.add_argument(
+        "--sandbox-backend",
+        choices=ALL_BACKENDS,
+        default=None,
+        help="Explicit sandbox backend (implies --sandbox)",
+    )
+
+    try:
+        parsed = parser.parse_args(raw_args)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+
+    sandbox_backend = parsed.sandbox_backend if parsed.sandbox_backend is not None else ("auto" if parsed.sandbox else None)
+    result = verify_connector(Path(parsed.connector_path), sandbox_backend=sandbox_backend)
     print(result.message)
     return 0 if result.passed else 1
 
