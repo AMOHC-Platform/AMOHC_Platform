@@ -10,10 +10,10 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 
 1. **Auto-Connect (`Start`):** An HPC engineer opens Antigravity or Claude Code on any legacy repo (`Fortran / C / C++ / MPI / GPU / Slurm`), confirms the license, captures a **Golden Baseline**, and plugs in custom lab tools if needed via the **Extensible Tool Harness**.
 2. **Understand Before Coding (`Lab Machine`):** AMOHC builds the dependency graph, extracts science and exact source line citations into a private Knowledge Base.
-3. **Human Gate (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**.
+3. **Human Gate & Missing-Tool Auto-PR (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**. If a needed tool doesn't exist in AMOHC yet (e.g., HDF5 or Slurm helper), the engineer can approve adding it right through the MME app, which scaffolds it and **automatically opens a Pull Request** to contribute reusable tools back to AMOHC.
 4. **Manager + Specialist Agents (`Lab Machine`):** The **Manager** dispatches approved tickets to **Porter** (1 routine at a time), **Verifier** (`atol`/`rtol`, `NaN`/Crash/Timeout = `FAIL`, runtime speedup), and **Optimizer** (*only* after `PASS`), protected by planted-bug benchmarks and CI locks.
-5. **Privacy Filter → Central Evolving Brain (`Online`):** Sanitized Lesson Cards (with zero lab code) go through PR review into the shared brain so AMOHC learns from every project.
-6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, templates, and past lessons back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
+6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
 
 ## Platform Inventory (What Exists vs. Planned)
 
@@ -38,9 +38,9 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 4. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
 5. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
 6. `tools/mme_board.py` — *Planned (`AMO-24`)* — Generates local Kanban tickets (`board.json`) and enforces `approved_by_human == true`.
-7. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context and approving tickets.
-8. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`)* — Plug-in tool contract & registry for adapter-local (`connectors/<name>/tools/`) or community tools.
-9. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the shared brain.
+7. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context, approving tickets, and requesting missing tools (triggering an auto-PR for reusable tools).
+8. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
+9. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
 * **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
 
 ---
@@ -63,8 +63,8 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 
 ---
 
-### 4. Lesson Cards (`knowledge_base/lessons/` — `0` on Disk Yet; Initial Seeds in `AMO-23`)
-A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `symptom`, `root_cause`, `rule`, `regression_check`) distilled from real failures—containing **zero** lab code or local file paths—so AMOHC gets smarter after every run.
+### 4. Lesson Cards & Self-Evolving Central Brain (`knowledge_base/lessons/` — `0` on Disk Yet; Initial Seeds in `AMO-23`)
+A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `symptom`, `root_cause`, `rule`, `regression_check`) distilled from real failures—containing **zero** lab code or local file paths—forming AMOHC's **Self-Evolving Central Brain** so every user run makes future runs smarter.
 * **Planned starter seeds (`AMO-23`):**
   1. **YAML scientific notation (`1e-6` vs `1.0e-6`):** YAML 1.1 parses `1e-6` as text instead of a float unless written with a decimal.
   2. **`NaN` / `Inf` silent-pass guard:** Never let regex number extractors skip `NaN` or `Inf`.
