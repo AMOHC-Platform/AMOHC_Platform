@@ -15,6 +15,19 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
 6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
 
+## Documentation (`v0.1.0`)
+
+All documentation lives in [`docs/`](docs/overview.md) and [`CHANGELOG.md`](CHANGELOG.md) (auto-synced to `nikhilchakravarthy.me/amohc`):
+
+- **[Overview](docs/overview.md)** — Core goals, safety principles, and capability map
+- **[Quickstart](docs/quickstart.md)** — Reproducible `heat1d_c` walkthrough (`PASS` + planted-bug `FAIL`)
+- **[Adapter Setup](docs/adapter-setup.md)** — Configuring & validating `connectors/<project>/connector.yaml`
+- **[Workflow, Roles & Skills](docs/workflow.md)** — 7-step flow, `.agents/` 4-layer design, and MME approval gates
+- **[Verification & Sandboxing](docs/verification.md)** — `atol`/`rtol` math, `NaN`/`Inf` guards, `--sandbox`, and CI locks
+- **[MCP Tools Reference](docs/mcp-tools.md)** — Read-only online & air-gapped `stdio` MCP server design
+- **[Architecture](docs/architecture.md)** — Local vs. online boundaries, extensible tool harness, and evolving brain
+- **[Changelog](CHANGELOG.md)** — Versioned release notes (`v0.1.0`)
+
 ## Platform Inventory (What Exists vs. Planned)
 
 Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on the Linear roadmap.
@@ -35,13 +48,13 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
 3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
-3. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
-4. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
-5. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
-6. `tools/mme_board.py` — *Planned (`AMO-24`)* — Generates local Kanban tickets (`board.json`) and enforces `approved_by_human == true`.
-7. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context, approving tickets, and requesting missing tools (triggering an auto-PR for reusable tools).
-8. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
-9. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
+4. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
+5. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
+6. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
+7. `tools/mme_board.py` — *Planned (`AMO-24`)* — Generates local Kanban tickets (`board.json`) and enforces `approved_by_human == true`.
+8. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context, approving tickets, and requesting missing tools (triggering an auto-PR for reusable tools).
+9. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
+10. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
 * **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
 
 ---
@@ -83,7 +96,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 Whenever you open this repository, start here and follow the current stage:
 
 - **Current branch:** `main`
-- **Current stage:** Milestone 2 — Full 7-Step Workflow & Fortran (`AMO-14` active; Milestone 1 engineering complete, `AMO-9` docs remaining)
+- **Current stage:** Milestone 1 complete (`v0.1.0`) — moving into Milestone 2 (Full 7-Step Workflow & Fortran)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
@@ -97,17 +110,18 @@ Because every legacy codebase and domain is different, do not append codebase-sp
 - Keep global rules and reusable skills focused on general workflow safety and verification.
 - Keep user- or codebase-specific settings (such as source paths, build/run commands, test inputs, and tolerances) isolated in per-target or local config files.
 
-## Planned Layout (Added Gradually as Needed)
-As we complete each step, we will add only what we need next:
+## Repository Layout
 - `AGENTS.md` & `.agents/rules/` — Always-on global rules every AI agent must follow
 - `.agents/workflows/` — End-to-end sequences (Step 1 → Step 7)
 - `.agents/roles/` — Specialist role cards defining WHO owns what and their permissions
 - `.agents/skills/` — Reusable step-by-step HOW-TO playbooks loaded on demand
-- `connectors/` — Per-codebase adapter configs (`_template/` + project folders)
+- `.github/` — GitHub Actions Verification CI (`workflows/ci.yml`) and anti-cheat `CODEOWNERS` locks
+- `connectors/` — Per-codebase adapter configs (`_template/` + `heat1d_c/`)
 - `docker/` — Reproducible Linux sandbox container image (`Dockerfile.sandbox`) with `gcc`, `gfortran`, and Python tools
-- `tools/` — Deterministic scripts that check configs, run sandboxes, map code, verify math, and run MME
-- `examples/` — Legacy (read-only), modern, and golden-output test targets
-- `tests/` — Automated `pytest` test suite for AMOHC tools and templates
+- `docs/` & `CHANGELOG.md` — Source-of-truth documentation, architecture diagram, and version history (`v0.1.0`)
+- `examples/` — Legacy (read-only), modern, session `progress.md`, and golden/planted-bug test targets (`heat1d_c/`)
+- `tools/` — Deterministic scripts (`check_connector.py`, `verify.py`, `sandbox_run.py`)
+- `tests/` — Automated `pytest` test suite for AMOHC tools, sandboxes, skills, and docs
 
 ## Local Dev Setup
 1. **Python test tools (`pytest`):**

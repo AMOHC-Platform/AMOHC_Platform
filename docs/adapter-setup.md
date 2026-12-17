@@ -1,0 +1,78 @@
+# Adapter Setup (`connector.yaml`)
+
+AMOHC connects to any legacy repository through a **codebase adapter** (`connectors/<project_name>/connector.yaml`). These are codebase adapters—not AI model adapters—isolating everything unique to one project so AMOHC's core rules, skills, and verifiers never need project-specific edits.
+
+---
+
+## 1. Copy the Starter Templates
+
+For a new codebase named `my_solver`, copy both templates from `connectors/_template/`:
+
+```bash
+mkdir -p connectors/my_solver work/my_solver
+cp connectors/_template/connector.yaml connectors/my_solver/connector.yaml
+cp connectors/_template/progress_template.md work/my_solver/progress.md
+```
+
+---
+
+## 2. `connector.yaml` Field Reference
+
+```yaml
+project:
+  name: "my_solver"                  # Short project identifier
+  legacy_language: "fortran"         # c | fortran | cpp | mixed
+  target_language: "python"          # python | cpp | rust | julia | c
+  legacy_path: "/path/to/legacy"     # Strictly read-only source file or directory
+  modern_output_path: "work/my_solver/modern" # Only folder where converted code is written
+  license: "MIT"                     # Software license (e.g., MIT, BSD-3-Clause, GPL-3.0)
+  license_confirmed: true            # Must be true after a human confirms license terms
+  ai_sharing_allowed: true           # Must be true after confirming code may be shared with AI tools
+
+execution:
+  working_dir: "."                   # Directory where build and run commands execute
+  legacy_build_cmd: ""               # Optional compile command for legacy code
+  legacy_run_cmd: "./legacy_solver"  # Runs untouched legacy code for speed & baseline comparison
+  modern_build_cmd: ""               # Optional compile command for modern code (blank for Python)
+  modern_run_cmd: "python work/my_solver/modern/run.py"
+  timeout_seconds: 30                # Kills hanging runs and marks FAIL if exceeded
+
+verification:
+  golden_output_path: "work/my_solver/tests/golden_output.txt"
+  actual_output_path: "stdout"       # "stdout" or path to output file produced by modern_run_cmd
+  atol: 1.0e-6                       # Human-approved absolute tolerance (write 1.0e-6 with decimal!)
+  rtol: 1.0e-6                       # Human-approved relative tolerance (write 1.0e-6 with decimal!)
+  benchmark_runs: 3                  # Number of runs averaged for legacy vs. modern runtime
+
+notes: ""                            # Project-specific notes (keep here, never in AGENTS.md)
+```
+
+### Important YAML & Safety Notes
+- **Write scientific notation with a decimal point (`1.0e-6`, not `1e-6`):** Standard YAML 1.1 parsers (`PyYAML`) treat `1e-6` without a decimal point as a string (`'1e-6'`) rather than a floating-point number. `tools/check_connector.py` catches this automatically.
+- **License & AI Permission Gate:** Both `project.license_confirmed` and `project.ai_sharing_allowed` default to `false` in the template and must be explicitly set to boolean `true` by a human engineer after reviewing the codebase's license (`MIT`, `GPL-3.0`, institutional rules, etc.).
+- **Human-Owned Tolerances:** Agents are forbidden from editing `atol`, `rtol`, or `golden_output_path` to make a failing check pass.
+
+---
+
+## 3. Validate with `tools/check_connector.py`
+
+Always run the pre-flight validator before starting conversion:
+
+```bash
+python tools/check_connector.py connectors/my_solver/connector.yaml
+```
+
+`check_connector.py` verifies:
+1. Valid YAML structure with `project`, `execution`, and `verification` mappings.
+2. All required strings are non-empty.
+3. `project.legacy_path`, `execution.working_dir`, and `verification.golden_output_path` exist on disk.
+4. `license_confirmed` and `ai_sharing_allowed` are boolean `true` (rejecting strings like `"true"`).
+5. `atol >= 0`, `rtol >= 0`, `timeout_seconds > 0`, and `benchmark_runs >= 1` (rejecting booleans, `NaN`, and `Inf`).
+
+---
+
+## 4. Upcoming Adapter Extensions (Milestones 2 & 3)
+
+- **Multi-file & MPI/OpenMP support (`AMO-18`):** `verification.outputs` list for checking multiple output files (e.g., `keThZ`, `torque`, `probes` in `nsCouette`) plus MPI/OpenMP environment settings.
+- **Interactive `setup-adapter` skill (`AMO-19`):** Scans an unfamiliar repository (`Makefile`, `CMakeLists.txt`, Slurm scripts, `LICENSE`), drafts `connector.yaml` + `progress.md`, and pauses for engineer confirmation.
+- **Adapter tool hooks (`AMO-29`, `AMO-30`):** Plug custom binary/HDF5 extractors or scheduler wrappers (`connectors/<project>/tools/`) into `connector.yaml` without modifying core `tools/verify.py`.
