@@ -9,12 +9,12 @@
 | Step | Stage | Role (WHO) | Skills (HOW) | Tools (SCRIPTS) | Gate |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | Connect repo, confirm license, capture golden baseline | Engineer / `Manager` | `setup-adapter` *(planned)* | `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
-| **2** | Map files, routines & dependency graph | `Mapper` *(planned)* | `map-codebase` *(planned)* | `tools/map_deps.py` *(planned)* | All legacy files read-only |
-| **3** | Extract inputs, outputs, equations, risks & line ranges | `Extractor` *(planned)* | `extract-knowledge` *(planned)* | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
-| **4** | Plan bottom-up order & **Human Review Gate** | `Manager` + **Engineer** | `plan-port` *(planned)* | `tools/mme_board.py` & `mme_server.py` *(planned)* | **Engineer approves ticket (`Human Approved: yes`)** |
+| **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` *(planned)* | All legacy files read-only |
+| **3** | Extract inputs, outputs, equations, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
+| **4** | Plan bottom-up order & **Human Review Gate** | `Manager` *(planned)* + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(planned)* | **Engineer approves ticket (`Human Approved: yes`)** |
 | **5** | Convert **one** approved routine at a time | **`Porter`** | **`port-routine`** | `tools/check_connector.py` | Only `project.modern_output_path` edited |
-| **6** | Verify outputs (`atol`/`rtol`), check `NaN`/crashes, time speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` | Must print `PASS` (fix modern code & repeat on `FAIL`) |
-| **7** | Optimize **only** after correctness passes, then re-verify | `Optimizer` *(planned)* | *(post-PASS optimization)* | `tools/verify.py` | Must still `PASS` with faster runtime |
+| **6** | Verify outputs (`atol`/`rtol`), check `NaN`/crashes, time speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` & `tools/sandbox_run.py` | Must print `PASS` (fix modern code & repeat on `FAIL`) |
+| **7** | Optimize **only** after correctness passes, then re-verify | **`Optimizer`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` with faster runtime |
 
 ## After a Run (Self-Evolving Loop — Planned in `AMO-31` & `AMO-32`)
 1. Distill any real failure → fix → `PASS` into a sanitized **Lesson Card** (zero lab code or paths).

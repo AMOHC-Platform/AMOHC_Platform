@@ -22,11 +22,11 @@ Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on 
 ### 1. Agents & Roles (`.agents/roles/` — `6` Specialist Roles inside Antigravity / Claude Code)
 AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles** (WHO + permissions), which follow **Workflows** (`.agents/workflows/`) and load pure reusable **Skills** (`.agents/skills/`):
 1. **Manager** (`.agents/roles/manager.md`) — *Planned (`AMO-25`)* — Follows `.agents/workflows/modernize-codebase.md`, reads `board.json`, and dispatches **only** human-approved tickets in dependency order.
-2. **Mapper** (`.agents/roles/mapper.md`) — *Planned (`AMO-14`)* — Maps every source file, routine, and dependency edge.
-3. **Extractor** (`.agents/roles/extractor.md`) — *Planned (`AMO-14`)* — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
+2. **Mapper** (`.agents/roles/mapper.md`) — **`Ready` (`AMO-14`)** — Maps every source file, routine, and dependency edge read-only.
+3. **Extractor** (`.agents/roles/extractor.md`) — **`Ready` (`AMO-14`)** — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
 4. **Porter** (`.agents/roles/porter.md`) — **`Ready` (`AMO-33`)** — Converts one human-approved routine at a time without altering the science or legacy files.
-5. **Verifier** (`.agents/roles/verifier.md`) — **`Ready` (`AMO-33`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
-6. **Optimizer** (`.agents/roles/optimizer.md`) — *Planned (`AMO-14`, `AMO-15`)* — Improves performance **only** after correctness passes, then re-verifies.
+5. **Verifier** (`.agents/roles/verifier.md`) — **`Ready` (`AMO-33`, `AMO-34`)** — Runs strict tolerance checks (`atol`/`rtol`), enforces `FAIL` on `NaN`/crashes/timeouts, and records speedups.
+6. **Optimizer** (`.agents/roles/optimizer.md`) — **`Ready` (`AMO-14`)** — Improves performance **only** after correctness passes, then re-verifies.
 
 ---
 
@@ -55,9 +55,9 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   5. Port one routine at a time (`Porter`).
   6. Verify correctness & speed (`Verifier` — fix and repeat).
   7. Optimize **only** after correctness passes (`Optimizer`).
-* **Pure Reusable Skill Playbooks (`.agents/skills/` — `2` Ready, `7` Planned):**
-  * **`Ready`:** `port-routine`, `verify-and-benchmark`
-  * **`Planned`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
+* **Pure Reusable Skill Playbooks (`.agents/skills/` — `5` Ready, `4` Planned):**
+  * **`Ready`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
+  * **`Planned`:** `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `1` Ready, `1` Planned):**
   1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
   2. Portfolio Docs Auto-Sync (`AMO-28`) → refreshes `nikhilchakravarthy.me/amohc` on `main` merge
@@ -83,7 +83,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 Whenever you open this repository, start here and follow the current stage:
 
 - **Current branch:** `main`
-- **Current stage:** Milestone 1 — First Routine + Planted Bug (`AMO-1`..`AMO-8`, `AMO-34` complete; `AMO-9` remaining)
+- **Current stage:** Milestone 2 — Full 7-Step Workflow & Fortran (`AMO-14` active; Milestone 1 engineering complete, `AMO-9` docs remaining)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
