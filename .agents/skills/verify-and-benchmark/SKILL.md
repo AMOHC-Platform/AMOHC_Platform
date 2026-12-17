@@ -1,0 +1,45 @@
+---
+name: verify-and-benchmark
+description: Specialist playbook (verifier role) for validating connector configs, running AMOHC verification against golden outputs, enforcing strict FAIL rules, and recording legacy vs. modern runtime speed.
+---
+
+# Verify and Benchmark (`verifier` Role)
+
+Follow these steps strictly whenever verifying converted code in AMOHC. Follow `AGENTS.md` at all times.
+
+## 1. Anti-Cheat Pre-Check
+Before running verification, confirm none of these protected assets were modified by an agent to force a `PASS`:
+* `tools/verify.py`
+* `verification.golden_output_path`
+* `verification.atol` and `verification.rtol` in `connector.yaml` (only a human engineer may change tolerances)
+
+## 2. Validate Config & Run Verification
+1. Validate the connector configuration first:
+   ```bash
+   python tools/check_connector.py <path/to/connector.yaml>
+   ```
+2. If `execution.modern_build_cmd` is non-empty, build the modern target inside `execution.working_dir`.
+3. Run the AMOHC verifier:
+   ```bash
+   python tools/verify.py <path/to/connector.yaml>
+   ```
+
+## 3. Strict PASS / FAIL Rules
+Treat **any** of the following as an immediate **`FAIL`**:
+* Crash or non-zero exit code
+* `NaN`, `Inf`, or `-Inf` anywhere in output
+* Missing output file or empty output
+* Timeout (`execution.timeout_seconds` exceeded)
+* Any number outside `|new - old| <= atol + rtol * |old|`
+* Skipped check
+
+If verification fails:
+1. Report the exact error, failing index/file, and difference.
+2. Fix the **modern code** (never the verifier, golden output, or tolerances) and re-run.
+
+## 4. Planted-Bug Sanity Check (When Testing a Benchmark or New Harness)
+When verifying a planted-bug fixture, confirm `tools/verify.py` prints **`FAIL`** and exits non-zero. A verifier that passes a planted bug is broken.
+
+## 5. Record Results & Speed Comparison
+1. Record the `PASS` / `FAIL` status, `max_diff`, legacy runtime, modern runtime, and speedup (`legacy / modern`) in the project's `progress.md` (and `board.json` if present).
+2. Mark the routine's `Status` as `verified` only after all checks pass.
