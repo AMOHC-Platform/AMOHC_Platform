@@ -43,7 +43,10 @@ def test_build_container_command_enforces_ro_legacy_and_isolation(tmp_path: Path
     assert cmd[:4] == ["docker", "run", "--rm", "--name"]
     assert "amohc-test" in cmd
     assert "--network=none" in cmd
-    assert "--user" in cmd and "amohc" in cmd
+    assert "--user" in cmd
+    user_val = cmd[cmd.index("--user") + 1]
+    assert user_val not in ("root", "0", "0:0")
+    assert "-e" in cmd and "HOME=/tmp" in cmd
     assert f"{tmp_path.resolve()}:/workspace" in cmd
     assert f"{legacy_file.resolve()}:/workspace/examples/heat1d_c/legacy/heat1d.c:ro" in cmd
     assert "/workspace/examples/heat1d_c" in cmd

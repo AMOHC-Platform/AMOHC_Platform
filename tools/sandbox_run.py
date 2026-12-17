@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shlex
 import shutil
@@ -110,6 +111,17 @@ def resolve_backend(requested: str = "auto", require_container: bool = False) ->
     )
 
 
+def _container_user_spec() -> str:
+    """Use host non-root uid:gid on POSIX so mounted workspaces remain writable."""
+    getuid = getattr(os, "getuid", None)
+    getgid = getattr(os, "getgid", None)
+    if callable(getuid) and callable(getgid):
+        uid = getuid()
+        if uid != 0:
+            return f"{uid}:{getgid()}"
+    return "amohc"
+
+
 def build_container_command(
     engine: str,
     cmd: str,
@@ -139,7 +151,9 @@ def build_container_command(
         name,
         "--network=none",
         "--user",
-        "amohc",
+        _container_user_spec(),
+        "-e",
+        "HOME=/tmp",
         "-v",
         f"{ws_abs}:/workspace",
     ]
