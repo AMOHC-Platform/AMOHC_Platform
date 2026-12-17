@@ -4,6 +4,17 @@ An agentic workflow workspace for converting legacy high-performance computing (
 
 Designed to be used inside agentic tools such as Google Antigravity or Claude Code, where the tool handles model execution and agents follow structured rules, skills, and verification scripts.
 
+## How AMOHC Works (System Design)
+
+![AMOHC End-State System Design](docs/assets/amohc-system-design.jpg)
+
+1. **Auto-Connect (`Start`):** An HPC engineer opens Antigravity or Claude Code on any legacy repo (`Fortran / C / C++ / MPI / GPU / Slurm`), confirms the license, captures a **Golden Baseline**, and plugs in custom lab tools if needed via the **Extensible Tool Harness**.
+2. **Understand Before Coding (`Lab Machine`):** AMOHC builds the dependency graph, extracts science and exact source line citations into a private Knowledge Base.
+3. **Human Gate (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**.
+4. **Manager + Specialist Agents (`Lab Machine`):** The **Manager** dispatches approved tickets to **Porter** (1 routine at a time), **Verifier** (`atol`/`rtol`, `NaN`/Crash/Timeout = `FAIL`, runtime speedup), and **Optimizer** (*only* after `PASS`), protected by planted-bug benchmarks and CI locks.
+5. **Privacy Filter → Central Evolving Brain (`Online`):** Sanitized Lesson Cards (with zero lab code) go through PR review into the shared brain so AMOHC learns from every project.
+6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, templates, and past lessons back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+
 ## What We Are Building
 Instead of asking an AI to rewrite an entire legacy codebase in one go, we are building a structured environment where AI agents can:
 1. Follow shared rules and reusable step-by-step skills.
