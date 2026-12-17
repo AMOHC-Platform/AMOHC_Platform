@@ -16,6 +16,12 @@
 | **6** | Verify outputs (`atol`/`rtol`), check `NaN`/crashes, time speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` & `tools/sandbox_run.py` | Must print `PASS` (fix modern code & repeat on `FAIL`) |
 | **7** | Optimize **only** after correctness passes, then re-verify | **`Optimizer`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` with faster runtime |
 
+## Optional Layout Pass: Mirror Legacy Structure (`AMO-35`)
+After `Verifier` confirms `PASS` (and if ported files became scattered across flat files), the human engineer may approve (`Human Approved: yes`) the **`Structurer`** role (`.agents/roles/structurer.md` + `structure-mirror`):
+* Reorganizes only folders, filenames, and import wiring inside `project.modern_output_path` to match `project.legacy_path` 1-to-1.
+* **Strict guardrails:** Zero edits to equations, constants, logic, tolerances, or protected files (`project.legacy_path`, `tools/verify.py`, `tools/sandbox_run.py`, `verification.golden_output_path`, `AGENTS.md`).
+* **Mandatory proof:** Must confirm `PASS` with `tools/verify.py` **before**, then `PASS` with both `tools/check_structure_equivalence.py` and `tools/verify.py` **immediately after** (abort and revert on any `FAIL`).
+
 ## After a Run (Self-Evolving Loop — Planned in `AMO-31` & `AMO-32`)
 1. Distill any real failure → fix → `PASS` into a sanitized **Lesson Card** (zero lab code or paths).
 2. Engineer reviews privacy and opens a PR into `knowledge_base/lessons/`.

@@ -45,7 +45,7 @@ flowchart LR
 Rather than dumping monolithic prompts into one file, AMOHC splits agent guidance into:
 - **Rules (`AGENTS.md`, `.agents/rules/`):** Always-on safety and anti-cheat laws.
 - **Workflows (`.agents/workflows/`):** End-to-end stage ordering and gate definitions.
-- **Roles (`.agents/roles/`):** Explicit ownership and read/write boundaries (`Manager`, `Mapper`, `Extractor`, `Porter`, `Verifier`, `Optimizer`).
+- **Roles (`.agents/roles/`):** Explicit ownership and read/write boundaries (`Manager`, `Mapper`, `Extractor`, `Porter`, `Structurer`, `Verifier`, `Optimizer`).
 - **Skills (`.agents/skills/`):** Modular `SKILL.md` how-to playbooks loaded on demand.
 
 ### B. Host-Independent Sandbox Execution (`AMO-34`)

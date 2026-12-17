@@ -14,4 +14,5 @@ AI coding editors (Antigravity, Claude Code) automatically look inside `.agents/
 * **`porter.md`** — `Ready` (`AMO-33`, converts one human-approved routine at a time)
 * **`verifier.md`** — `Ready` (`AMO-33`, verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
 * **`optimizer.md`** — `Ready` (`AMO-14`, optimizes only after `Verifier` confirms `PASS`)
+* **`structurer.md`** — `Ready` (`AMO-35`, mirrors `project.legacy_path` layout inside `project.modern_output_path` with zero behavior/math changes)
 * **`manager.md`** — `Planned (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)

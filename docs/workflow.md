@@ -42,7 +42,8 @@ Defined in `.agents/workflows/modernize-codebase.md`:
 3. **`Porter` (`.agents/roles/porter.md` — Ready):** Converts one human-approved routine at a time into `project.modern_output_path` without premature optimization.
 4. **`Verifier` (`.agents/roles/verifier.md` — Ready):** Runs `tools/verify.py` (locally or in `--sandbox`), enforces strict `FAIL` rules, checks planted-bug fixtures, and logs runtime speedups.
 5. **`Optimizer` (`.agents/roles/optimizer.md` — Ready):** Applies vectorization or parallel speedups *only* after `Verifier` confirms `PASS`, reverting any optimization that breaks tolerances.
-6. **`Manager` (`.agents/roles/manager.md` — Planned in `AMO-25`):** Reads the workflow and local MME Kanban board (`board.json`), pauses for engineer review, and dispatches only approved tickets to specialist subagents.
+6. **`Structurer` (`.agents/roles/structurer.md` — Ready):** Optionally reorganizes `project.modern_output_path` to mirror `project.legacy_path` 1-to-1 after `Verifier` confirms `PASS`, strictly forbidden from changing logic/math and verified before/after via `tools/check_structure_equivalence.py` + `tools/verify.py`.
+7. **`Manager` (`.agents/roles/manager.md` — Planned in `AMO-25`):** Reads the workflow and local MME Kanban board (`board.json`), pauses for engineer review, and dispatches only approved tickets to specialist subagents.
 
 ---
 
