@@ -23,7 +23,7 @@ from tools.mme_board import (  # noqa: E402
 
 def _setup_sample_project(tmp_path: Path, *, all_confirmed: bool = True) -> tuple[Path, Path, Path]:
     src_dir = tmp_path / "legacy"
-    src_dir.mkdir()
+    src_dir.mkdir(parents=True, exist_ok=True)
     math_c = src_dir / "math_ops.c"
     math_c.write_text(
         "double helper_norm(double x) {\n"
@@ -230,3 +230,123 @@ def test_retired_missing_and_circular_tickets_are_blocked(tmp_path: Path) -> Non
     ok_retired, retired_errs = check_ticket_approved(board, "T-01")
     assert ok_retired is False
     assert any("Retired" in err for err in retired_errs)
+
+
+def test_overwrite_protection_merge_and_pending_sibling_warning(tmp_path: Path, capsys) -> None:
+    """Protect pending boards from overwrite, support --merge, and warn when sibling projects have pending tickets."""
+    connector_a, dep_a, knowledge_a = _setup_sample_project(tmp_path / "proj_a", all_confirmed=True)
+    work_root = tmp_path / "work"
+    board_a_path = work_root / "sample_solver" / "board.json"
+
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector_a),
+            "--dep-graph",
+            str(dep_a),
+            "--knowledge",
+            str(knowledge_a),
+            "--out",
+            str(board_a_path),
+        ]
+    ) == 0
+    assert main(["approve", "T-01", "--board", str(board_a_path), "--notes", "Keep me"]) == 0
+    assert main(["move", "T-01", "--status", "Verified", "--board", str(board_a_path)]) == 0
+    capsys.readouterr()
+
+    # Re-generating without --merge or --force must FAIL instead of wiping pending/Verified state.
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector_a),
+            "--dep-graph",
+            str(dep_a),
+            "--knowledge",
+            str(knowledge_a),
+            "--out",
+            str(board_a_path),
+        ]
+    ) == 1
+    assert "Refusing to overwrite existing board" in capsys.readouterr().err
+
+    # Add a brand-new routine and run --merge -> preserves T-01 Verified + appends new ticket.
+    legacy_dir = tmp_path / "proj_a" / "legacy"
+    extra_c = legacy_dir / "extra_mod.c"
+    extra_c.write_text("int extra_helper(int v) { return v + 1; }\n", encoding="utf-8")
+    updated_dep = map_dependencies(legacy_dir)
+    dep_a.write_text(json.dumps(updated_dep, indent=2), encoding="utf-8")
+
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector_a),
+            "--dep-graph",
+            str(dep_a),
+            "--knowledge",
+            str(knowledge_a),
+            "--out",
+            str(board_a_path),
+            "--merge",
+        ]
+    ) == 0
+    capsys.readouterr()
+
+    merged_board = json.loads(board_a_path.read_text(encoding="utf-8"))
+    by_routine = {t["routine"]: t for t in merged_board["tickets"]}
+    assert by_routine["helper_norm"]["status"] == "Verified"
+    assert by_routine["helper_norm"]["approved_by_human"] is True
+    assert by_routine["helper_norm"]["notes"] == "Keep me"
+    assert by_routine["extra_helper"]["id"] == "T-05"
+    assert "T-05" in by_routine["sample_solver_verify"]["depends_on"]
+
+    # Starting a second project in its own work folder must warn about sample_solver's pending tickets,
+    # while refusing to overwrite sample_solver's board path even with --merge.
+    proj_b_root = tmp_path / "proj_b"
+    proj_b_root.mkdir()
+    connector_b, dep_b, knowledge_b = _setup_sample_project(proj_b_root, all_confirmed=True)
+    connector_b.write_text(
+        'project:\n  name: "second_solver"\n  legacy_language: "c"\n  target_language: "python"\n',
+        encoding="utf-8",
+    )
+
+    # Cross-project write to board_a_path must FAIL.
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector_b),
+            "--dep-graph",
+            str(dep_b),
+            "--knowledge",
+            str(knowledge_b),
+            "--out",
+            str(board_a_path),
+        ]
+    ) == 1
+    capsys.readouterr()
+
+    # Writing second_solver to its own isolated folder succeeds with a clear WARNING about sample_solver.
+    board_b_path = work_root / "second_solver" / "board.json"
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector_b),
+            "--dep-graph",
+            str(dep_b),
+            "--knowledge",
+            str(knowledge_b),
+            "--out",
+            str(board_b_path),
+        ]
+    ) == 0
+    out_text = capsys.readouterr().out
+    assert "WARNING: Project `sample_solver` still has" in out_text
+
+    # list-pending summarizes both unfinished projects cleanly.
+    assert main(["list-pending", "--work-root", str(work_root)]) == 0
+    pending_out = capsys.readouterr().out
+    assert "sample_solver" in pending_out and "second_solver" in pending_out
