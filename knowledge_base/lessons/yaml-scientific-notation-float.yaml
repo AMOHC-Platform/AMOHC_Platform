@@ -1,0 +1,9 @@
+id: "yaml-scientific-notation-float"
+languages: ["yaml", "python"]
+topic: "YAML 1.1 parses 1e-6 without a decimal point as a string"
+symptom: "Numeric tolerance fields like atol: 1e-6 load as str instead of float in PyYAML, causing type errors during verification."
+root_cause: "YAML 1.1 (used by PyYAML safe_load) requires a decimal point in scientific notation to recognize a value as a float."
+rule: "Always write tolerances with a decimal point in YAML configs (e.g., 1.0e-6 instead of 1e-6), and validate finite float types explicitly."
+regression_check: "Assert isinstance(atol, float) and isinstance(rtol, float) in connector template smoke tests."
+source_pr: "AMO-2"
+reviewed: true

@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "lesson_count": 3,
+  "lessons": [
+    {
+      "id": "yaml-scientific-notation-float",
+      "topic": "YAML 1.1 parses 1e-6 without a decimal point as a string",
+      "languages": ["yaml", "python"],
+      "file": "knowledge_base/lessons/yaml-scientific-notation-float.yaml",
+      "reviewed": true
+    },
+    {
+      "id": "non-finite-nan-inf-guard",
+      "topic": "Regex number extractors silently ignore NaN and Inf",
+      "languages": ["c", "fortran", "python"],
+      "file": "knowledge_base/lessons/non-finite-nan-inf-guard.yaml",
+      "reviewed": true
+    },
+    {
+      "id": "fortran-one-based-column-major",
+      "topic": "Fortran 1-based indexing and column-major array layout",
+      "languages": ["fortran", "python", "c"],
+      "file": "knowledge_base/lessons/fortran-one-based-column-major.yaml",
+      "reviewed": true
+    }
+  ]
+}

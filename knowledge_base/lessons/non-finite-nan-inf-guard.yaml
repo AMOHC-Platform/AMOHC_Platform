@@ -1,0 +1,9 @@
+id: "non-finite-nan-inf-guard"
+languages: ["c", "fortran", "python"]
+topic: "Regex number extractors silently ignore NaN and Inf"
+symptom: "A broken solver printing NaN or Inf can accidentally pass text fallback checks if the verifier only extracts digit patterns."
+root_cause: "Numeric regex patterns only match digits and signs, skipping non-finite tokens such as NaN, Inf, -Inf, Infinity, and MSVC 1.#INF/1.#IND."
+rule: "Always scan raw output text for non-finite tokens and reject empty outputs before running numeric extraction or tolerance checks."
+regression_check: "Run verifier unit tests asserting NaN, nan, Inf, -Inf, and 1e500 overflow all exit non-zero (FAIL)."
+source_pr: "AMO-5"
+reviewed: true
