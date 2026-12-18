@@ -22,6 +22,7 @@ BOARD_COLUMNS = (
     "Verified",
     "Retired",
 )
+PENDING_STATUSES = frozenset({"Backlog", "Needs User Review", "Approved", "In Progress"})
 AGENT_ROLES = ("manager", "mapper", "extractor", "porter", "structurer", "verifier", "optimizer")
 TICKET_TYPES = ("port", "test", "verify", "extract", "optimize", "structure")
 REQUIRED_TICKET_FIELDS = (
@@ -380,6 +381,159 @@ def _save_board(board: dict[str, Any], out_path: Path) -> None:
     out_path.write_text(json.dumps(board, indent=2) + "\n", encoding="utf-8")
 
 
+def _ticket_identity(ticket: dict[str, Any]) -> str:
+    rid = str(ticket.get("routine_id", "")).strip()
+    if rid:
+        return rid
+    return f"{ticket.get('type', '')}::{ticket.get('routine', '')}"
+
+
+def _next_ticket_number(tickets: list[dict[str, Any]]) -> int:
+    highest = 0
+    for ticket in tickets:
+        tid = str(ticket.get("id", ""))
+        if tid.startswith("T-") and tid[2:].isdigit():
+            highest = max(highest, int(tid[2:]))
+    return highest + 1
+
+
+def merge_boards(existing: dict[str, Any], generated: dict[str, Any]) -> dict[str, Any]:
+    """Merge newly generated routines into an existing board while preserving ticket state and approvals."""
+    if existing.get("project") != generated.get("project"):
+        raise ValueError(
+            f"Cannot merge boards for different projects: existing=`{existing.get('project')}` "
+            f"vs generated=`{generated.get('project')}`."
+        )
+
+    merged_tickets: list[dict[str, Any]] = [dict(t) for t in existing.get("tickets", [])]
+    by_identity: dict[str, dict[str, Any]] = {_ticket_identity(t): t for t in merged_tickets}
+    gen_id_to_final_id: dict[str, str] = {}
+    next_num = _next_ticket_number(merged_tickets)
+
+    for g_ticket in generated.get("tickets", []):
+        ident = _ticket_identity(g_ticket)
+        if ident in by_identity:
+            kept = by_identity[ident]
+            gen_id_to_final_id[g_ticket["id"]] = kept["id"]
+            # Preserve status, approvals, agent, and notes; update source location metadata if shifted.
+            kept["source_lines"] = g_ticket.get("source_lines", kept.get("source_lines", ""))
+            if "file" in g_ticket:
+                kept["file"] = g_ticket["file"]
+        else:
+            new_ticket = dict(g_ticket)
+            new_id = f"T-{next_num:02d}"
+            next_num += 1
+            gen_id_to_final_id[g_ticket["id"]] = new_id
+            new_ticket["id"] = new_id
+            merged_tickets.append(new_ticket)
+            by_identity[ident] = new_ticket
+
+    # Remap depends_on references for newly added tickets and extend test/verify dependencies cleanly.
+    existing_ids = {t["id"] for t in existing.get("tickets", [])}
+    all_port_ids = [t["id"] for t in merged_tickets if t.get("type") == "port"]
+    for ticket in merged_tickets:
+        if ticket["id"] not in existing_ids:
+            ticket["depends_on"] = [gen_id_to_final_id.get(dep, dep) for dep in ticket.get("depends_on", [])]
+        elif ticket.get("type") in ("test", "verify"):
+            combined = list(dict.fromkeys([*ticket.get("depends_on", []), *all_port_ids]))
+            if ticket.get("type") == "verify":
+                test_ids = [t["id"] for t in merged_tickets if t.get("type") == "test" and t["id"] != ticket["id"]]
+                combined = list(dict.fromkeys([*combined, *test_ids]))
+            ticket["depends_on"] = combined
+
+    return {
+        "schema_version": existing.get("schema_version", "1.0"),
+        "project": existing["project"],
+        "connector_path": generated.get("connector_path", existing.get("connector_path", "")),
+        "columns": list(BOARD_COLUMNS),
+        "tickets": merged_tickets,
+    }
+
+
+def prepare_board_output(
+    out_path: Path,
+    generated: dict[str, Any],
+    *,
+    merge: bool = False,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Guard against accidentally overwriting existing pending/different-project boards."""
+    if not out_path.exists():
+        return generated
+
+    existing = _load_json(out_path, "Existing board")
+    existing_project = existing.get("project", "<unknown>")
+    new_project = generated["project"]
+
+    if existing_project != new_project:
+        if not force:
+            raise FileExistsError(
+                f"Refusing to overwrite `{out_path}` belonging to project `{existing_project}` "
+                f"while generating `{new_project}`. Keep each project in its own `work/<project>/board.json` "
+                "(or pass `--force` to replace intentionally)."
+            )
+        return generated
+
+    if merge:
+        return merge_boards(existing, generated)
+
+    if not force:
+        tickets = existing.get("tickets", [])
+        pending = sum(1 for t in tickets if isinstance(t, dict) and t.get("status") in PENDING_STATUSES)
+        verified = sum(1 for t in tickets if isinstance(t, dict) and t.get("status") == "Verified")
+        raise FileExistsError(
+            f"Refusing to overwrite existing board `{out_path}` for `{new_project}` "
+            f"({pending} pending, {verified} Verified ticket(s)). "
+            "Pass `--merge` to preserve existing approvals/statuses and append new routines, "
+            "or `--force` to overwrite."
+        )
+
+    return generated
+
+
+def find_pending_boards(work_root: Path, *, exclude_path: Path | None = None) -> list[dict[str, Any]]:
+    """Return summary records for sibling ``work/*/board.json`` files that still have pending tickets."""
+    if not work_root.is_dir():
+        return []
+
+    excluded = exclude_path.resolve() if exclude_path is not None else None
+    results: list[dict[str, Any]] = []
+    for board_file in sorted(work_root.glob("*/board.json")):
+        if excluded is not None and board_file.resolve() == excluded:
+            continue
+        try:
+            data = json.loads(board_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        tickets = data.get("tickets")
+        if not isinstance(data, dict) or not isinstance(tickets, list):
+            continue
+
+        pending = [t for t in tickets if isinstance(t, dict) and t.get("status") in PENDING_STATUSES]
+        if pending:
+            results.append(
+                {
+                    "project": str(data.get("project") or board_file.parent.name),
+                    "board_path": board_file.as_posix(),
+                    "pending_count": len(pending),
+                    "in_progress_count": sum(1 for t in pending if t.get("status") == "In Progress"),
+                    "needs_review_count": sum(1 for t in pending if t.get("status") == "Needs User Review"),
+                }
+            )
+    return results
+
+
+def _resolve_generate_out_path(connector_path: Path, explicit_out: Path | None) -> Path:
+    if explicit_out is not None:
+        return explicit_out
+    if not connector_path.is_file():
+        raise FileNotFoundError(f"Connector file not found: {connector_path}")
+    connector = yaml.safe_load(connector_path.read_text(encoding="utf-8"))
+    project = connector.get("project", {}) if isinstance(connector, dict) else {}
+    project_name = str(project.get("name", "")).strip() or "project"
+    return Path("work") / project_name / "board.json"
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mme_board.py",
@@ -391,7 +545,32 @@ def _build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--connector", type=Path, required=True, help="Path to connector.yaml")
     gen.add_argument("--dep-graph", type=Path, required=True, help="Path to dep_graph.json (from map_deps.py)")
     gen.add_argument("--knowledge", type=Path, required=True, help="Path to knowledge.json")
-    gen.add_argument("--out", type=Path, required=True, help="Output path for board.json")
+    gen.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Output path for board.json (defaults to work/<project.name>/board.json)",
+    )
+    gen.add_argument(
+        "--work-root",
+        type=Path,
+        default=None,
+        help="Root directory containing project work folders to scan for pending sibling boards.",
+    )
+    mode_group = gen.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--merge",
+        action="store_true",
+        help="Preserve existing ticket statuses/approvals and append new routines.",
+    )
+    mode_group.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing board.json even if it contains pending or Verified tickets.",
+    )
+
+    pending_cmd = sub.add_parser("list-pending", help="List all projects under work_root with unfinished tickets.")
+    pending_cmd.add_argument("--work-root", type=Path, default=Path("work"), help="Work root directory (default: work)")
 
     val = sub.add_parser("validate", help="Validate board.json schema and dependency integrity.")
     val.add_argument("--board", type=Path, default=Path("board.json"), help="Path to board.json")
@@ -421,14 +600,44 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "generate":
             board = generate_board(args.connector, args.dep_graph, args.knowledge)
-            errors = validate_board(board)
+            out_path = _resolve_generate_out_path(args.connector, args.out)
+            final_board = prepare_board_output(out_path, board, merge=args.merge, force=args.force)
+            errors = validate_board(final_board)
             if errors:
                 print("FAIL: Generated board failed validation:")
                 for err in errors:
                     print(f"  - {err}")
                 return 1
-            _save_board(board, args.out)
-            print(f"PASS: Generated board for `{board['project']}` with {len(board['tickets'])} ticket(s) -> {args.out}")
+            _save_board(final_board, out_path)
+
+            work_root = args.work_root
+            if work_root is None and out_path.parent.name == final_board["project"]:
+                work_root = out_path.parent.parent
+            if work_root is not None:
+                for sibling in find_pending_boards(work_root, exclude_path=out_path):
+                    print(
+                        f"WARNING: Project `{sibling['project']}` still has {sibling['pending_count']} pending "
+                        f"ticket(s) ({sibling['in_progress_count']} In Progress, "
+                        f"{sibling['needs_review_count']} Needs User Review) at {sibling['board_path']}."
+                    )
+
+            print(
+                f"PASS: Generated board for `{final_board['project']}` "
+                f"with {len(final_board['tickets'])} ticket(s) -> {out_path}"
+            )
+            return 0
+
+        if args.command == "list-pending":
+            pending_boards = find_pending_boards(args.work_root)
+            if not pending_boards:
+                print(f"No pending tickets found under {args.work_root}.")
+                return 0
+            for item in pending_boards:
+                print(
+                    f"PENDING: `{item['project']}` has {item['pending_count']} pending ticket(s) "
+                    f"({item['in_progress_count']} In Progress, {item['needs_review_count']} Needs User Review) "
+                    f"-> {item['board_path']}"
+                )
             return 0
 
         board = _load_json(args.board, "Board")
