@@ -11,7 +11,7 @@
 | **1** | Connect repo, confirm license, capture golden baseline | Engineer / `Manager` | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
 | **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` *(planned)* | All legacy files read-only |
 | **3** | Extract inputs, outputs, equations, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
-| **4** | Plan bottom-up order & **Human Review Gate** | `Manager` *(planned)* + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(planned)* | **Engineer approves ticket (`Human Approved: yes`)** |
+| **4** | Plan bottom-up order & **Human Review Gate** | `Manager` *(planned)* + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(UI planned)* | **Engineer approves ticket (`Human Approved: yes`)** |
 | **5** | Convert **one** approved routine at a time | **`Porter`** | **`port-routine`** | `tools/check_connector.py` | Only `project.modern_output_path` edited |
 | **6** | Verify outputs (`atol`/`rtol`), check `NaN`/crashes, time speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` & `tools/sandbox_run.py` | Must print `PASS` (fix modern code & repeat on `FAIL`) |
 | **7** | Optimize **only** after correctness passes, then re-verify | **`Optimizer`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` with faster runtime |
