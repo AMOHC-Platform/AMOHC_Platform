@@ -74,5 +74,5 @@ python tools/check_connector.py connectors/my_solver/connector.yaml
 ## 4. Upcoming Adapter Extensions (Milestones 2 & 3)
 
 - **Multi-file & MPI/OpenMP support (`AMO-18`):** `verification.outputs` list for checking multiple output files (e.g., `keThZ`, `torque`, `probes` in `nsCouette`) plus MPI/OpenMP environment settings.
-- **Interactive `setup-adapter` skill (`AMO-19`):** Scans an unfamiliar repository (`Makefile`, `CMakeLists.txt`, Slurm scripts, `LICENSE`), drafts `connector.yaml` + `progress.md`, and pauses for engineer confirmation.
+- **Interactive `setup-adapter` skill (**`Ready` (`AMO-19`)**):** Run `python tools/setup_adapter.py scan <repo>` and `python tools/setup_adapter.py draft --repo <repo> --name <project>` (guided by `.agents/skills/setup-adapter/SKILL.md`) to scan `Makefile`, `CMakeLists.txt`, Slurm scripts, compilers, and `LICENSE`, draft `connector.yaml` + `progress.md`, and pause for human license/tolerance confirmation.
 - **Adapter tool hooks (`AMO-29`, `AMO-30`):** Plug custom binary/HDF5 extractors or scheduler wrappers (`connectors/<project>/tools/`) into `connector.yaml` without modifying core `tools/verify.py`.

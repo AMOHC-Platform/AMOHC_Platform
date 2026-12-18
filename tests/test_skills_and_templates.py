@@ -21,6 +21,17 @@ def _parse_frontmatter(skill_path: Path) -> tuple[dict, str]:
 def test_core_skills_exist_and_have_valid_frontmatter() -> None:
     """Core skills must have valid metadata, guardrails, and no hardcoded project names."""
     expected = {
+        "setup-adapter": (
+            "LICENSE",
+            "license_confirmed",
+            "ai_sharing_allowed",
+            "Makefile",
+            "CMakeLists.txt",
+            ".f90",
+            "setup_adapter.py",
+            "check_connector.py",
+            "progress_template.md",
+        ),
         "map-codebase": ("check_connector.py", "map_deps.py", "project.legacy_path"),
         "extract-knowledge": ("Open Questions", "check_knowledge.py", "project.legacy_path"),
         "plan-port": ("bottom-up", "needs_review", "Human Approved: no"),

@@ -8,7 +8,7 @@
 
 | Step | Stage | Role (WHO) | Skills (HOW) | Tools (SCRIPTS) | Gate |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | Connect repo, confirm license, capture golden baseline | Engineer / `Manager` | `setup-adapter` *(planned)* | `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
+| **1** | Connect repo, confirm license, capture golden baseline | Engineer / `Manager` | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
 | **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` *(planned)* | All legacy files read-only |
 | **3** | Extract inputs, outputs, equations, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
 | **4** | Plan bottom-up order & **Human Review Gate** | `Manager` *(planned)* + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(planned)* | **Engineer approves ticket (`Human Approved: yes`)** |

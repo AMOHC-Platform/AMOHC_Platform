@@ -44,12 +44,13 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`4` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`5` Ready + `7` Planned Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
 3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
 4. `tools/check_structure_equivalence.py` — **`Ready` (`AMO-35`)** — AST-based guard proving structure-only layout reorganizations leave function signatures, bodies, classes, and constants untouched.
+5. `tools/setup_adapter.py` — **`Ready` (`AMO-19`)** — Read-only repo scanner and interactive draft generator (`scan` / `draft`) detecting license, build files (`Makefile`/`CMakeLists.txt`), Slurm/MPI/OpenMP/CUDA clues, and initializing `connector.yaml` + `progress.md`.
 4. `tools/map_deps.py` — *Planned (`AMO-13`)* — Parses Fortran/C/C++ files into a dependency graph (`dep_graph.json`).
 5. `tools/check_knowledge.py` — *Planned (`AMO-23`)* — Blocks porting if line citations, open questions, or human confirmations are missing.
 6. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
@@ -70,9 +71,9 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   5. Port one routine at a time (`Porter`).
   6. Verify correctness & speed (`Verifier` — fix and repeat).
   7. Optimize **only** after correctness passes (`Optimizer`).
-* **Pure Reusable Skill Playbooks (`.agents/skills/` — `6` Ready, `4` Planned):**
-  * **`Ready`:** `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
-  * **`Planned`:** `setup-adapter` (`AMO-19`), `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
+* **Pure Reusable Skill Playbooks (`.agents/skills/` — `7` Ready, `3` Planned):**
+  * **`Ready`:** `setup-adapter` (`AMO-19`), `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
+  * **`Planned`:** `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `2` Ready):**
   1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
   2. Portfolio Docs Auto-Sync (`.github/workflows/sync-portfolio-docs.yml` — **`Ready` (`AMO-28`)**) → refreshes `nikhilchakravarthy.me/amohc` on `docs/**` or `CHANGELOG.md` merge to `main`
