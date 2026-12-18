@@ -25,7 +25,7 @@ Defined in `.agents/workflows/modernize-codebase.md`:
 
 | Step | Stage | Specialist Role | Skill Playbook | Deterministic Tool(s) | Gate to Advance |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | Connect repo, confirm license, save golden baseline | Engineer / `Manager` | `setup-adapter` *(planned)* | `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
+| **1** | Connect repo, confirm license, save golden baseline | Engineer / `Manager` | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
 | **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` *(planned)* | Legacy tree untouched |
 | **3** | Extract purpose, inputs/outputs, math, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
 | **4** | Plan bottom-up order & **Human Approval Gate** | `Manager` + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(planned)* | **`Human Approved: yes`** (`approved_by_human: true`) |
