@@ -1,0 +1,33 @@
+{
+  "project": "",
+  "legacy_language": "",
+  "routines": [
+    {
+      "routine_id": "",
+      "file": "",
+      "line_start": 0,
+      "line_end": 0,
+      "purpose": "",
+      "inputs": [
+        {
+          "name": "",
+          "type": "",
+          "shape": "",
+          "units": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "",
+          "shape": "",
+          "units": ""
+        }
+      ],
+      "equations": [],
+      "risks": [],
+      "open_questions": [],
+      "human_confirmed": false
+    }
+  ]
+}

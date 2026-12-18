@@ -1,0 +1,9 @@
+id: "fortran-one-based-column-major"
+languages: ["fortran", "python", "c"]
+topic: "Fortran 1-based indexing and column-major array layout"
+symptom: "Ported loops suffer off-by-one boundary bugs or slow strided memory access when translated literally from Fortran to Python/C."
+root_cause: "Fortran arrays default to 1-based indexing (and arbitrary lower bounds like A(0:N)) and column-major storage, whereas Python/C use 0-based row-major arrays."
+rule: "Record exact array bounds and index conventions during knowledge extraction, verify boundary elements explicitly, and adjust loop order or NumPy order='F' when preserving layout."
+regression_check: "Include boundary-point assertions and golden output comparisons for ported Fortran array kernels."
+source_pr: "AMO-23"
+reviewed: true
