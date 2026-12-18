@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "project": "<project.name>",
+  "connector_path": "connectors/<project.name>/connector.yaml",
+  "columns": [
+    "Backlog",
+    "Needs User Review",
+    "Approved",
+    "In Progress",
+    "Verified",
+    "Retired"
+  ],
+  "tickets": [
+    {
+      "id": "T-01",
+      "title": "Port <routine_name> (<file>:<L1-L2>)",
+      "type": "port",
+      "status": "Needs User Review",
+      "routine": "<routine_name>",
+      "routine_id": "<file>::<routine_name>",
+      "file": "<file>",
+      "source_lines": "<L1-L2>",
+      "assigned_agent": "porter",
+      "depends_on": [],
+      "approved_by_human": false,
+      "notes": ""
+    }
+  ]
+}
