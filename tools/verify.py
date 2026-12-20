@@ -51,6 +51,7 @@ class OutputSpec:
     actual_spec: str
     atol: float
     rtol: float
+    extractor_cmd: str = ""
 
 
 @dataclass(frozen=True)
@@ -171,7 +172,74 @@ def _read_actual_output(
     if not output_path.is_file():
         return None, f"FAIL: actual_output_path file not found: {output_path}"
 
-    return output_path.read_text(encoding="utf-8"), None
+    try:
+        return output_path.read_text(encoding="utf-8"), None
+    except UnicodeDecodeError:
+        return None, f"FAIL: actual_output_path is not valid UTF-8 text (configure verification.extractor_cmd?): {output_path}"
+
+
+def _parse_optional_cmd(raw_val: Any, field_name: str) -> tuple[str, str | None]:
+    """Parse an optional string shell command hook."""
+    if raw_val is None:
+        return "", None
+    if not isinstance(raw_val, str):
+        return "", f"FAIL: {field_name} must be a string"
+    return raw_val.strip(), None
+
+
+def _resolve_modern_execution_cmd(modern_cmd: str, submit_cmd: str) -> str:
+    """Apply optional execution.submit_cmd directly or around {cmd}."""
+    if not submit_cmd:
+        return modern_cmd
+    if "{cmd}" in submit_cmd:
+        return submit_cmd.replace("{cmd}", modern_cmd)
+    return submit_cmd
+
+
+def _collect_actual_output(
+    spec: OutputSpec,
+    stdout_text: str,
+    root: Path,
+    working_dir: Path,
+    timeout_seconds: float,
+    *,
+    sandbox_backend: str | None = None,
+    legacy_path: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> tuple[str | None, str | None]:
+    """Read raw output or transform custom binary/HDF5 output via verification.extractor_cmd."""
+    if not spec.extractor_cmd:
+        return _read_actual_output(spec.actual_spec, stdout_text, root, working_dir)
+
+    if "{actual_path}" in spec.extractor_cmd and spec.actual_spec.lower() != "stdout":
+        work_cand = _resolve_path(spec.actual_spec, working_dir)
+        root_cand = _resolve_path(spec.actual_spec, root)
+        if not work_cand.is_file() and not root_cand.is_file():
+            return None, f"FAIL: actual_output_path file not found: {work_cand}"
+
+    formatted_cmd = (
+        spec.extractor_cmd.replace("{actual_path}", spec.actual_spec)
+        .replace("{name}", spec.name)
+        .replace("{working_dir}", working_dir.as_posix())
+    )
+    ext_res, ext_err = _run_shell_command(
+        formatted_cmd,
+        working_dir,
+        timeout_seconds,
+        f"extractor_cmd ({spec.name})",
+        workspace_root=root,
+        sandbox_backend=sandbox_backend,
+        legacy_path=legacy_path,
+        env=env,
+    )
+    if ext_err is not None:
+        return None, ext_err
+    assert ext_res is not None
+    if ext_res.stdout.strip():
+        return ext_res.stdout, None
+    if spec.actual_spec.lower() != "stdout":
+        return _read_actual_output(spec.actual_spec, stdout_text, root, working_dir)
+    return ext_res.stdout, None
 
 
 def _validate_finite_text_and_numbers(text: str, label: str) -> tuple[list[float] | None, str | None]:
@@ -326,6 +394,7 @@ def _resolve_output_specs(
     working_dir: Path,
     default_atol: float,
     default_rtol: float,
+    default_extractor_cmd: str = "",
 ) -> tuple[list[OutputSpec] | None, str | None]:
     """Resolve either multi-file verification.outputs or single-file golden/actual paths."""
     raw_outputs = verification.get("outputs")
@@ -362,6 +431,13 @@ def _resolve_output_specs(
             if not _is_valid_number(raw_rtol) or float(raw_rtol) < 0:
                 return None, f"FAIL: verification.outputs[{idx}].rtol must be a non-negative finite number"
 
+            entry_ext, ext_err = _parse_optional_cmd(
+                entry.get("extractor_cmd", default_extractor_cmd),
+                f"verification.outputs[{idx}].extractor_cmd",
+            )
+            if ext_err is not None:
+                return None, ext_err
+
             specs.append(
                 OutputSpec(
                     name=name,
@@ -369,6 +445,7 @@ def _resolve_output_specs(
                     actual_spec=actual_spec,
                     atol=float(raw_atol),
                     rtol=float(raw_rtol),
+                    extractor_cmd=entry_ext,
                 )
             )
         return specs, None
@@ -391,6 +468,7 @@ def _resolve_output_specs(
             actual_spec=actual_output_spec,
             atol=default_atol,
             rtol=default_rtol,
+            extractor_cmd=default_extractor_cmd,
         )
     ], None
 
@@ -433,6 +511,9 @@ def verify_connector(
         return VerificationResult(False, "FAIL: Missing `execution` or `verification` section in connector.yaml")
 
     modern_cmd = str(execution.get("modern_run_cmd", "")).strip()
+    submit_cmd, submit_err = _parse_optional_cmd(execution.get("submit_cmd"), "execution.submit_cmd")
+    if submit_err is not None:
+        return VerificationResult(False, submit_err)
     legacy_cmd = str(execution.get("legacy_run_cmd", "")).strip()
     modern_build_cmd = str(execution.get("modern_build_cmd", "")).strip()
     legacy_build_cmd = str(execution.get("legacy_build_cmd", "")).strip()
@@ -440,6 +521,7 @@ def verify_connector(
 
     if not modern_cmd:
         return VerificationResult(False, "FAIL: execution.modern_run_cmd is empty in connector.yaml")
+    effective_modern_cmd = _resolve_modern_execution_cmd(modern_cmd, submit_cmd)
 
     working_dir = _resolve_path(working_dir_raw, root)
     if not working_dir.is_dir():
@@ -468,7 +550,21 @@ def verify_connector(
         return VerificationResult(False, tol_err)
     assert atol is not None and rtol is not None
 
-    output_specs, spec_err = _resolve_output_specs(verification, root, working_dir, atol, rtol)
+    default_extractor_cmd, ext_err = _parse_optional_cmd(
+        verification.get("extractor_cmd"),
+        "verification.extractor_cmd",
+    )
+    if ext_err is not None:
+        return VerificationResult(False, ext_err)
+
+    output_specs, spec_err = _resolve_output_specs(
+        verification,
+        root,
+        working_dir,
+        atol,
+        rtol,
+        default_extractor_cmd=default_extractor_cmd,
+    )
     if spec_err is not None:
         return VerificationResult(False, spec_err)
     assert output_specs is not None
@@ -491,15 +587,20 @@ def verify_connector(
         if build_err is not None:
             return VerificationResult(False, build_err)
 
+    modern_run_env = dict(env_vars) if env_vars else {}
+    if submit_cmd:
+        modern_run_env["AMOHC_RUN_CMD"] = modern_cmd
+    effective_env = modern_run_env or None
+
     first_run, run_err = _run_shell_command(
-        modern_cmd,
+        effective_modern_cmd,
         working_dir,
         timeout_seconds,
-        "modern_run_cmd",
+        "submit_cmd" if submit_cmd else "modern_run_cmd",
         workspace_root=root,
         sandbox_backend=effective_sandbox,
         legacy_path=legacy_path,
-        env=env_vars,
+        env=effective_env,
     )
     if run_err is not None:
         return VerificationResult(False, run_err)
@@ -510,7 +611,16 @@ def verify_connector(
     per_file_lines: list[str] = []
     single_msg = ""
     for spec in output_specs:
-        actual_text, read_err = _read_actual_output(spec.actual_spec, first_run.stdout, root, working_dir)
+        actual_text, read_err = _collect_actual_output(
+            spec,
+            first_run.stdout,
+            root,
+            working_dir,
+            timeout_seconds,
+            sandbox_backend=effective_sandbox,
+            legacy_path=legacy_path,
+            env=env_vars,
+        )
         if read_err is not None:
             err_msg = f"{read_err} (output={spec.name})" if len(output_specs) > 1 else read_err
             return VerificationResult(False, err_msg, max_diff=max_diff)
@@ -540,16 +650,16 @@ def verify_connector(
         )
 
     modern_avg, bench_backend, bench_err = _benchmark_command(
-        modern_cmd,
+        effective_modern_cmd,
         working_dir,
         timeout_seconds,
         benchmark_runs,
-        "modern_run_cmd",
+        "submit_cmd" if submit_cmd else "modern_run_cmd",
         initial_elapsed=first_run.elapsed_seconds,
         workspace_root=root,
         sandbox_backend=effective_sandbox,
         legacy_path=legacy_path,
-        env=env_vars,
+        env=effective_env,
     )
     if bench_err is not None:
         return VerificationResult(False, bench_err, max_diff=max_diff)
