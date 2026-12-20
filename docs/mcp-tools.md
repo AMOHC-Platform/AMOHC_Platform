@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-> **Status:** Read-only server (`AMO-10`) and public guardrails (`AMO-11`) are **Ready** in `mcp_server/`. Vercel deployment (`AMO-39`) and Lesson Card tools (`AMO-32`) are next in Milestone 4.
+> **Status:** Read-only server (`AMO-10`), public guardrails (`AMO-11`), and live Vercel deployment (`AMO-39`) are **Ready** (`https://amohcmcp.vercel.app`). Lesson Card tools (`AMO-32`) are next in Milestone 4.
 
 The **AMOHC MCP Server** (*Model Context Protocol*) distributes reviewed, versioned AMOHC workflows, roles, skills, templates, documentation, and sanitized **Lesson Cards** to AI coding tools (**Google Antigravity**, **Claude Code**) working in external lab repositories.
 
@@ -26,7 +26,7 @@ HPC laboratories often work with export-controlled, unpublished, or proprietary 
 The same server implementation supports two deployment modes:
 
 1. **Remote / Local HTTP Mode:**
-   - Planned public endpoint: `https://mcp.nikhilchakravarthy.me` (configurable via `AMOHC_MCP_URL` so any institution can self-host its own internal server).
+   - Live public endpoint: `https://amohcmcp.vercel.app` (configurable via `AMOHC_MCP_URL` for custom domains or internal lab hosts).
    - Run locally over HTTP:
      ```bash
      python mcp_server/server.py --transport http --host 127.0.0.1 --port 8765
@@ -68,8 +68,8 @@ The repository includes a zero-secret Vercel Python configuration so AMOHC's rea
 
 ### Smoke-Test Commands
 ```bash
-curl -fsS "${AMOHC_MCP_URL:-https://mcp.nikhilchakravarthy.me}/health"
-curl -fsS -X POST "${AMOHC_MCP_URL:-https://mcp.nikhilchakravarthy.me}/mcp" \
+curl -fsS "${AMOHC_MCP_URL:-https://amohcmcp.vercel.app}/health"
+curl -fsS -X POST "${AMOHC_MCP_URL:-https://amohcmcp.vercel.app}/mcp" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
@@ -82,16 +82,16 @@ curl -fsS -X POST "${AMOHC_MCP_URL:-https://mcp.nikhilchakravarthy.me}/mcp" \
   "mcpServers": {
     "amohc": {
       "type": "http",
-      "url": "https://mcp.nikhilchakravarthy.me/mcp"
+      "url": "https://amohcmcp.vercel.app/mcp"
     }
   }
 }
 ```
-*(Replace the URL with your own `AMOHC_MCP_URL` + `/mcp` if deployed to your own Vercel project or internal lab host. Add `"headers": { "Authorization": "Bearer <token>" }` only if `AMOHC_MCP_API_KEY` is enabled on the server.)*
+*(Replace `https://amohcmcp.vercel.app/mcp` with your own `AMOHC_MCP_URL` + `/mcp` if deployed to a custom domain or internal lab host. Add `"headers": { "Authorization": "Bearer <token>" }` only if `AMOHC_MCP_API_KEY` is enabled on the server.)*
 
 **Claude Code CLI Quick Add:**
 ```bash
-claude mcp add --transport http amohc https://mcp.nikhilchakravarthy.me/mcp
+claude mcp add --transport http amohc https://amohcmcp.vercel.app/mcp
 ```
 
 **Air-Gapped HPC Cluster (`stdio` fallback):**

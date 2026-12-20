@@ -27,7 +27,7 @@ flowchart LR
     subgraph Cloud["3. Online Ecosystem (Zero Lab Code)"]
         Filter["Privacy Filter\ncheck_lesson.py -> PR Review"]
         Brain["Self-Evolving Central Brain\nReviewed Skills, Tools & Lesson Cards"]
-        MCP["AMOHC MCP Server\nmcp.nikhilchakravarthy.me | stdio"]
+        MCP["AMOHC MCP Server\namohcmcp.vercel.app | stdio"]
         Docs["Auto-Synced Docs\nnikhilchakravarthy.me/amohc"]
         Sandbox -. "Sanitized Lesson / Missing-Tool Auto-PR" .-> Filter --> Brain
         Brain --> MCP
