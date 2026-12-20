@@ -114,6 +114,13 @@ def test_server_enforces_localhost_only_and_offline_ui(tmp_path: Path) -> None:
         text = asset_path.read_text(encoding="utf-8")
         assert "http://" not in text and "https://" not in text
 
+    html_text = (UI_DIR / "index.html").read_text(encoding="utf-8")
+    js_text = (UI_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'id="ticketModal"' in html_text
+    assert 'id="contextDrawer"' not in html_text
+    assert "closeModalOnBackdrop" in js_text
+    assert "event.target === dialogEl" in js_text
+
 
 def test_ui_state_and_approve_updates_board_for_gate(tmp_path: Path) -> None:
     """GET /api/state serves board+knowledge and POST /api/tickets/approve enables mme_board check-approved PASS."""
