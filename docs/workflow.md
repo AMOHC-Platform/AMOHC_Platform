@@ -28,7 +28,7 @@ Defined in `.agents/workflows/modernize-codebase.md`:
 | **1** | Connect repo, confirm license, save golden baseline | Engineer / `Manager` | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
 | **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` *(planned)* | Legacy tree untouched |
 | **3** | Extract purpose, inputs/outputs, math, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` *(planned)* | Open questions answered by engineer |
-| **4** | Plan bottom-up order & **Human Approval Gate** | `Manager` + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `mme_server.py` *(UI planned)* | **`Human Approved: yes`** (`approved_by_human: true`) |
+| **4** | Plan bottom-up order & **Human Approval Gate** | `Manager` + **Engineer** | **`plan-port`** | `tools/mme_board.py` & `tools/mme_server.py` | **`Human Approved: yes`** (`approved_by_human: true`) |
 | **5** | Convert **one** approved routine at a time | **`Porter`** | **`port-routine`** | `tools/check_connector.py` | Edits scoped strictly to `modern_output_path` |
 | **6** | Verify numbers (`atol`/`rtol`), check `NaN`/crashes, benchmark speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py`, `tools/sandbox_run.py` | Must print `PASS` (on `FAIL`, fix modern code & repeat) |
 | **7** | Optimize **only** after correctness passes, then re-verify | **`Optimizer`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` with recorded speedup |

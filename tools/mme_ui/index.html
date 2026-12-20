@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMOHC Local MME Kanban</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>AMOHC Migration Management Environment</h1>
+        <p class="subtitle">Localhost-only (`127.0.0.1`) Kanban &bull; Zero Cloud / LLM Calls</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <label class="project-picker" for="projectSelect">
+        <span>Project:</span>
+        <select id="projectSelect"></select>
+      </label>
+      <button id="missingToolBtn" class="btn btn-secondary" type="button">
+        Missing Tool? Request via MME
+      </button>
+      <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <div id="siblingWarningBanner" class="warning-banner hidden"></div>
+  <div id="toastBanner" class="toast-banner hidden"></div>
+
+  <main class="workspace">
+    <section class="board-section" aria-label="Kanban Board">
+      <div id="kanbanColumns" class="kanban-grid"></div>
+    </section>
+
+    <aside id="contextDrawer" class="drawer" aria-label="Legacy Context and Ticket Review">
+      <div id="drawerEmpty" class="drawer-empty">
+        <h2>Select a Ticket</h2>
+        <p>Click any ticket card to inspect extracted legacy equations, line citations, open questions, and human approval controls.</p>
+      </div>
+      <div id="drawerContent" class="drawer-content hidden"></div>
+    </aside>
+  </main>
+
+  <section class="tool-requests-strip" aria-label="Requested Tools">
+    <div class="strip-header">
+      <h2>MME Tool Requests (<code>create-tool</code> Queue)</h2>
+      <span id="toolRequestCount" class="pill pill-muted">0 requests</span>
+    </div>
+    <div id="toolRequestList" class="tool-request-list"></div>
+  </section>
+
+  <dialog id="toolModal" class="modal">
+    <form id="toolForm" class="modal-card">
+      <div class="modal-header">
+        <h2>Request a Missing AMOHC Tool</h2>
+        <button id="closeToolModalBtn" class="btn-icon" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-desc">
+        Need a solver-specific helper (e.g., HDF5 extractor, NetCDF reader, Slurm wrapper)?
+        Submitting logs an approved <code>tool_request</code> ticket for <code>create-tool</code>.
+      </p>
+      <label class="field">
+        <span>Tool Name (snake_case)</span>
+        <input id="toolNameInput" name="tool_name" type="text" placeholder="e.g. hdf5_field_extract" required />
+      </label>
+      <label class="field">
+        <span>Scope</span>
+        <select id="toolScopeInput" name="scope">
+          <option value="reusable_auto_pr">Reusable Core Tool (triggers create-tool auto-PR)</option>
+          <option value="lab_local">Lab-Local Adapter Tool (stays in private repo)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Purpose &amp; Expected Output</span>
+        <textarea id="toolPurposeInput" name="purpose" rows="3" placeholder="Describe what file/format this tool parses and what numeric output verify.py should compare." required></textarea>
+      </label>
+      <div class="modal-footer">
+        <button id="cancelToolBtn" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Log Approved Tool Request</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
