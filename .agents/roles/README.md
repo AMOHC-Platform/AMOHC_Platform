@@ -15,4 +15,4 @@ AI coding editors automatically discover instructions here (Google Antigravity r
 * **`verifier.md`** — `Ready` (`AMO-33`, verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
 * **`optimizer.md`** — `Ready` (`AMO-14`, optimizes only after `Verifier` confirms `PASS`)
 * **`structurer.md`** — `Ready` (`AMO-35`, mirrors `project.legacy_path` layout inside `project.modern_output_path` with zero behavior/math changes)
-* **`manager.md`** — `Planned (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)
+* **`manager.md`** — `Ready (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)

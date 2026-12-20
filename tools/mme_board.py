@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -523,6 +524,39 @@ def find_pending_boards(work_root: Path, *, exclude_path: Path | None = None) ->
     return results
 
 
+def wait_for_ticket_approval(
+    board_path: Path,
+    ticket_id: str,
+    *,
+    timeout_seconds: float = 300.0,
+    poll_interval: float = 0.5,
+) -> tuple[bool, list[str]]:
+    """Poll board_path until ticket_id passes check_ticket_approved or timeout_seconds elapses."""
+    deadline = time.monotonic() + timeout_seconds
+    last_errors: list[str] = []
+
+    while True:
+        try:
+            board = _load_json(board_path, "Board")
+            ok, errors = check_ticket_approved(board, ticket_id)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            ok, errors = False, [str(exc)]
+
+        if ok:
+            return True, []
+
+        last_errors = errors
+        if any("not found in board" in err.lower() for err in errors):
+            return False, last_errors
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False, last_errors + [
+                f"Timed out after {timeout_seconds:g}s waiting for `{ticket_id}` human approval."
+            ]
+        time.sleep(min(poll_interval, remaining))
+
+
 def _resolve_generate_out_path(connector_path: Path, explicit_out: Path | None) -> Path:
     if explicit_out is not None:
         return explicit_out
@@ -578,6 +612,12 @@ def _build_parser() -> argparse.ArgumentParser:
     gate = sub.add_parser("check-approved", help="Verify ticket has human approval and Verified dependencies.")
     gate.add_argument("ticket_id", help="Ticket ID (e.g., T-01)")
     gate.add_argument("--board", type=Path, default=Path("board.json"), help="Path to board.json")
+
+    wait_cmd = sub.add_parser("wait-approved", help="Poll board.json until a ticket is human-approved or timeout expires.")
+    wait_cmd.add_argument("ticket_id", help="Ticket ID (e.g., T-01)")
+    wait_cmd.add_argument("--board", type=Path, default=Path("board.json"), help="Path to board.json")
+    wait_cmd.add_argument("--timeout", type=float, default=300.0, help="Max seconds to wait (default: 300)")
+    wait_cmd.add_argument("--poll-interval", type=float, default=0.5, help="Polling interval in seconds (default: 0.5)")
 
     app = sub.add_parser("approve", help="Record human engineer approval for a ticket.")
     app.add_argument("ticket_id", help="Ticket ID (e.g., T-01)")
@@ -638,6 +678,29 @@ def main(argv: list[str] | None = None) -> int:
                     f"({item['in_progress_count']} In Progress, {item['needs_review_count']} Needs User Review) "
                     f"-> {item['board_path']}"
                 )
+            return 0
+
+        if args.command == "wait-approved":
+            if args.timeout < 0 or args.poll_interval <= 0:
+                print("FAIL: --timeout must be >= 0 and --poll-interval must be > 0.", file=sys.stderr)
+                return 1
+            ok, errors = wait_for_ticket_approval(
+                args.board,
+                args.ticket_id,
+                timeout_seconds=args.timeout,
+                poll_interval=args.poll_interval,
+            )
+            if not ok:
+                print(f"FAIL: Gate blocked `{args.ticket_id}`:")
+                for err in errors:
+                    print(f"  - {err}")
+                return 1
+            latest_board = _load_json(args.board, "Board")
+            ticket = next(t for t in latest_board["tickets"] if t["id"] == args.ticket_id)
+            print(
+                f"PASS: `{args.ticket_id}` ({ticket['routine']}) is human-approved "
+                f"with {len(ticket['depends_on'])} Verified dependency(ies)."
+            )
             return 0
 
         board = _load_json(args.board, "Board")

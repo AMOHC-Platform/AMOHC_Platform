@@ -53,6 +53,14 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "AGENTS.md",
         ),
         "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN"),
+        "mme-manager": (
+            "check_connector.py",
+            "mme_server.py",
+            "wait-approved",
+            "check-approved",
+            "approved_by_human == true",
+            "interactive multiple-choice",
+        ),
     }
     for skill_name, required_phrases in expected.items():
         skill_path = REPO_ROOT / ".agents" / "skills" / skill_name / "SKILL.md"
@@ -104,6 +112,16 @@ def test_roles_and_workflows_folders_are_separated() -> None:
         ("porter.md", ("Permissions & Boundaries", "port-routine/SKILL.md", "project.legacy_path")),
         ("verifier.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "tools/verify.py")),
         ("optimizer.md", ("Permissions & Boundaries", "verify-and-benchmark/SKILL.md", "Verifier")),
+        (
+            "manager.md",
+            (
+                "Permissions & Boundaries",
+                "mme-manager/SKILL.md",
+                "Zero self-approval",
+                "wait-approved",
+                "mme_server.py",
+            ),
+        ),
         (
             "structurer.md",
             (
