@@ -94,6 +94,71 @@ function matchesSearchFilter(ticket, query) {
   return hay.includes(query);
 }
 
+function formatInlineCode(value) {
+  return escapeHtml(value).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function renderGateBox(ticket, allTickets) {
+  if (ticket.gate_ready) {
+    return `
+      <div class="gate-box gate-box-pass">
+        <div class="gate-box-title">Gate Ready &bull; <code>check-approved</code> PASS</div>
+        <div class="subtitle" style="color:#bbf7d0;">Human approved and all dependencies verified.</div>
+      </div>
+    `;
+  }
+
+  const byId = Object.fromEntries(allTickets.map((t) => [t.id, t]));
+  const items = [];
+  if (!ticket.approved_by_human) {
+    items.push("<li><strong>Human Approval:</strong> Pending review (click <em>Approve Ticket</em> below).</li>");
+  }
+  if (ticket.status === "Retired") {
+    items.push("<li><strong>Status:</strong> Ticket is <code>Retired</code>.</li>");
+  }
+  for (const depId of ticket.depends_on || []) {
+    const dep = byId[depId];
+    if (!dep) {
+      items.push(`<li><code>${escapeHtml(depId)}</code>: Missing dependency ticket.</li>`);
+    } else if (dep.status !== "Verified") {
+      items.push(
+        `<li><code>${escapeHtml(depId)}</code> (<code>${escapeHtml(dep.routine)}</code>): ` +
+          `currently <strong>${escapeHtml(dep.status)}</strong> &rarr; needs <code>Verified</code>.</li>`
+      );
+    }
+  }
+
+  if (!items.length && ticket.gate_errors?.length) {
+    for (const err of ticket.gate_errors) {
+      items.push(`<li>${formatInlineCode(err)}</li>`);
+    }
+  }
+
+  return `
+    <div class="gate-box gate-box-fail">
+      <div class="gate-box-title">Gate Locked &bull; Blocked By:</div>
+      <ul class="gate-list">${items.join("")}</ul>
+    </div>
+  `;
+}
+
+function renderNonRoutineContext(ticket) {
+  const scopeByType = {
+    test: "Standalone automated unit tests verifying all ported routines before running full golden output comparison.",
+    verify: "Full end-to-end verification against the trusted golden output baseline using tools/verify.py (checks tolerances, NaN/Inf, timeouts, and legacy vs. modern speed).",
+    tool_request: "Requested helper tool ticket queued for create-tool generation or local adapter wiring.",
+    optimize: "Post-correctness performance optimization pass (only runs after baseline verification passes).",
+    structure: "Structure-only layout organization matching legacy folder/file hierarchy with zero logic/math changes.",
+  };
+  const desc = scopeByType[ticket.type] || "Conversion workflow task tracked on the MME Kanban board.";
+  return `
+    <div class="scope-card">
+      <p class="section-label" style="margin-top:0;">Task Scope (${escapeHtml(ticket.type)})</p>
+      <p style="margin:0.25rem 0 0;">${escapeHtml(desc)}</p>
+    </div>
+  `;
+}
+
 function renderColumns() {
   const container = document.getElementById("kanbanColumns");
   const columns = currentState?.columns || [];
@@ -116,7 +181,7 @@ function renderColumns() {
               : `<span>No deps</span>`;
           const lockBadge = t.gate_ready
             ? ""
-            : `<span class="pill pill-blocked" title="${escapeHtml((t.gate_errors || []).join(" | "))}">Gate Locked</span>`;
+            : `<span class="pill pill-blocked" title="${escapeHtml((t.gate_errors || []).join(" | ").replaceAll("`", ""))}">Gate Locked</span>`;
 
           return `
             <article class="card ${isSelected ? "selected" : ""}" data-ticket-id="${escapeHtml(t.id)}" tabindex="0" role="button">
@@ -200,7 +265,7 @@ function openTicketModal() {
   }
 
   const k = findRoutineKnowledge(ticket);
-  let knowledgeLeftHtml = `<p class="subtitle">No extracted knowledge record matched <code>${escapeHtml(ticket.routine)}</code>.</p>`;
+  let knowledgeLeftHtml = renderNonRoutineContext(ticket);
   let ioSidebarHtml = "";
 
   if (k) {
@@ -267,13 +332,19 @@ function openTicketModal() {
     `;
   }
 
-  const gateBlockHtml = ticket.gate_ready
-    ? `<span class="pill pill-approved">mme_board check-approved: PASS</span>`
-    : `<div class="pill pill-blocked">${escapeHtml((ticket.gate_errors || []).join(" | "))}</div>`;
+  const gateBlockHtml = renderGateBox(ticket, tickets);
+  const ticketsById = Object.fromEntries(tickets.map((t) => [t.id, t]));
 
   const depsPills =
     ticket.depends_on && ticket.depends_on.length
-      ? ticket.depends_on.map((d) => `<code>${escapeHtml(d)}</code>`).join(" ")
+      ? ticket.depends_on
+          .map((d) => {
+            const depTicket = ticketsById[d];
+            const isDone = depTicket && depTicket.status === "Verified";
+            const statusLabel = depTicket ? depTicket.status : "Missing";
+            return `<button class="dep-chip ${isDone ? "dep-chip-done" : ""}" data-jump-ticket="${escapeHtml(d)}" type="button" title="${escapeHtml(d)}: ${escapeHtml(statusLabel)}">${escapeHtml(d)}</button>`;
+          })
+          .join(" ")
       : `<span class="subtitle">None</span>`;
 
   cardEl.innerHTML = `
@@ -336,6 +407,14 @@ function openTicketModal() {
   }
 
   document.getElementById("closeTicketModalBtn").addEventListener("click", closeTicketModal);
+
+  cardEl.querySelectorAll(".dep-chip[data-jump-ticket]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      selectedTicketId = chip.dataset.jumpTicket;
+      renderColumns();
+      openTicketModal();
+    });
+  });
 
   async function runAction(fn, keepOpen = false) {
     try {

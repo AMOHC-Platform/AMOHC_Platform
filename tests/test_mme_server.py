@@ -120,6 +120,8 @@ def test_server_enforces_localhost_only_and_offline_ui(tmp_path: Path) -> None:
     assert 'id="contextDrawer"' not in html_text
     assert "closeModalOnBackdrop" in js_text
     assert "event.target === dialogEl" in js_text
+    assert "renderGateBox" in js_text
+    assert "dep-chip" in js_text
 
 
 def test_ui_state_and_approve_updates_board_for_gate(tmp_path: Path) -> None:
