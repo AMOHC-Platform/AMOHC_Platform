@@ -256,3 +256,71 @@ def test_http_optional_auth_hook_enforces_bearer_token_when_configured(monkeypat
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
+
+
+def test_vercel_config_entrypoint_rewrites_and_mcp_url(monkeypatch) -> None:
+    """Vercel api/mcp.py handler, vercel.json rewrites, requirements.txt, and AMOHC_MCP_URL must work together."""
+    from http.server import ThreadingHTTPServer
+
+    from api.mcp import handler as vercel_handler
+
+    vercel_cfg_path = REPO_ROOT / "vercel.json"
+    assert vercel_cfg_path.is_file()
+    vercel_cfg = json.loads(vercel_cfg_path.read_text(encoding="utf-8"))
+    rewrites = {entry["source"]: entry["destination"] for entry in vercel_cfg["rewrites"]}
+    assert rewrites["/"] == "/api/mcp?route=root"
+    assert rewrites["/health"] == "/api/mcp?route=health"
+    assert rewrites["/mcp"] == "/api/mcp?route=mcp"
+
+    include_glob = vercel_cfg["functions"]["api/mcp.py"]["includeFiles"]
+    for req_dir in ("mcp_server/**", ".agents/**", "connectors/_template/**", "docs/**", "CHANGELOG.md"):
+        assert req_dir in include_glob
+
+    req_txt = (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
+    assert "pyyaml" in req_txt
+    assert "numpy" not in req_txt and "pytest" not in req_txt
+
+    api_src = (REPO_ROOT / "api" / "mcp.py").read_text(encoding="utf-8")
+    assert "subprocess" not in api_src and "write_text" not in api_src
+
+    monkeypatch.setenv("AMOHC_MCP_URL", "https://custom-lab-mcp.example.org")
+    # Reset module-level fallback limiter cleanly for an isolated serverless test.
+    monkeypatch.setattr(server, "_DEFAULT_LIMITER", None)
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), vercel_handler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/mcp?route=health", timeout=5) as resp:
+            assert resp.status == 200
+            assert json.loads(resp.read().decode("utf-8"))["status"] == "ok"
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/mcp?route=root", timeout=5) as resp:
+            assert resp.status == 200
+            root_info = json.loads(resp.read().decode("utf-8"))
+            assert root_info["mcp_url"] == "https://custom-lab-mcp.example.org"
+            assert {"list_skills", "list_roles", "get_connector_template"}.issubset(root_info["tools"])
+
+        for tool_name in ("list_skills", "list_roles", "get_connector_template"):
+            rpc_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/mcp?route=mcp",
+                data=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": tool_name,
+                        "method": "tools/call",
+                        "params": {"name": tool_name, "arguments": {}},
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(rpc_req, timeout=5) as resp:
+                assert resp.status == 200
+                body = json.loads(resp.read().decode("utf-8"))
+                assert body["result"]["isError"] is False
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

@@ -54,3 +54,54 @@ The same server implementation supports two deployment modes:
 | `get_doc` | `slug` (e.g., `"verification"`) | Markdown content of the requested documentation guide |
 | `search_lessons` | `language`, `topic`, `limit` | Matching sanitized **Lesson Cards** from AMOHC's Self-Evolving Central Brain (`AMO-32`) |
 | `get_lesson` | `id` | Full reviewed Lesson Card (`symptom`, `root_cause`, `rule`, `regression_check`) |
+
+---
+
+## 4. Vercel Serverless Deployment & Client Connection (`AMO-39`)
+
+The repository includes a zero-secret Vercel Python configuration so AMOHC's read-only MCP endpoint runs serverless on Vercel's `$0/month` Hobby tier (with spend caps enabled):
+
+* **Entrypoint:** `api/mcp.py` exposes Vercel's `handler` subclassing `AMOHCMCPHttpHandler` (with fallback per-instance `RateLimiter`, `AMOHC_MCP_API_KEY` hook, `64 KB` body cap, and payload-free audit logs).
+* **Routing & Bundle:** `vercel.json` rewrites `/`, `/health`, and `/mcp` to `/api/mcp` and bundles `mcp_server/**`, `.agents/**`, `connectors/_template/**`, `docs/**`, `knowledge_base/**`, and `CHANGELOG.md`.
+* **Runtime Dependencies:** Root `requirements.txt` installs only lightweight `pyyaml>=6.0`.
+* **Self-Hosting Override:** Set `AMOHC_MCP_URL` in environment variables to advertise your team's Vercel URL or internal lab URL without code edits.
+
+### Smoke-Test Commands
+```bash
+curl -fsS "${AMOHC_MCP_URL:-https://mcp.nikhilchakravarthy.me}/health"
+curl -fsS -X POST "${AMOHC_MCP_URL:-https://mcp.nikhilchakravarthy.me}/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+### Connecting AI Coding Clients (Remote HTTP & Air-Gapped `stdio`)
+
+**Google Antigravity / Claude Code (`.mcp.json` / MCP config — Remote HTTP):**
+```json
+{
+  "mcpServers": {
+    "amohc": {
+      "type": "http",
+      "url": "https://mcp.nikhilchakravarthy.me/mcp"
+    }
+  }
+}
+```
+*(Replace the URL with your own `AMOHC_MCP_URL` + `/mcp` if deployed to your own Vercel project or internal lab host. Add `"headers": { "Authorization": "Bearer <token>" }` only if `AMOHC_MCP_API_KEY` is enabled on the server.)*
+
+**Claude Code CLI Quick Add:**
+```bash
+claude mcp add --transport http amohc https://mcp.nikhilchakravarthy.me/mcp
+```
+
+**Air-Gapped HPC Cluster (`stdio` fallback):**
+```json
+{
+  "mcpServers": {
+    "amohc-local": {
+      "command": "python",
+      "args": ["mcp_server/server.py", "--transport", "stdio"]
+    }
+  }
+}
+```
