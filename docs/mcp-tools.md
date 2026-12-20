@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-> **Roadmap Status:** Planned in Milestone 4 (`AMO-10`, `AMO-11`, `AMO-32`). Core workflows, roles, skills, and local verification tools already run directly inside this repository today.
+> **Status:** Core read-only server (`AMO-10`) is **Ready** in `mcp_server/`. Public guardrails/deployment (`AMO-11`) and Lesson Card tools (`AMO-32`) are planned next in Milestone 4.
 
 The **AMOHC MCP Server** (*Model Context Protocol*) distributes reviewed, versioned AMOHC workflows, roles, skills, templates, documentation, and sanitized **Lesson Cards** to AI coding tools (**Google Antigravity**, **Claude Code**) working in external lab repositories.
 
@@ -21,15 +21,21 @@ HPC laboratories often work with export-controlled, unpublished, or proprietary 
 
 The same server implementation supports two deployment modes:
 
-1. **Remote HTTP Mode (Default Online):**
-   - Planned endpoint: `https://mcp.nikhilchakravarthy.me` (configurable via `AMOHC_MCP_URL` so any institution can self-host its own internal server).
-   - Public read-only access with zero setup required in individual lab repositories.
+1. **Remote / Local HTTP Mode:**
+   - Planned public endpoint: `https://mcp.nikhilchakravarthy.me` (configurable via `AMOHC_MCP_URL` so any institution can self-host its own internal server).
+   - Run locally over HTTP:
+     ```bash
+     python mcp_server/server.py --transport http --host 127.0.0.1 --port 8765
+     ```
 2. **Local `stdio` Mode (Air-Gapped HPC Clusters):**
-   - Runs locally straight from an offline clone of `AMOHC_Platform` for supercomputing environments with no external internet access.
+   - Runs locally straight from an offline clone of `AMOHC_Platform` for supercomputing environments with no external internet access:
+     ```bash
+     python mcp_server/server.py --transport stdio
+     ```
 
 ---
 
-## 3. Planned Read-Only MCP Tools (`AMO-10` & `AMO-32`)
+## 3. Read-Only MCP Tools (`AMO-10` Ready, `AMO-32` Planned)
 
 | Tool Name | Arguments | Returns |
 | :--- | :--- | :--- |
