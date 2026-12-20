@@ -1,0 +1,29 @@
+# Planted-Bug Connector Fixture for AMO-16
+# Verifies that tools/verify.py catches Fortran->Python porting bugs and prints FAIL.
+
+project:
+  name: "heat1d_f90_planted_bug"
+  legacy_language: "fortran"
+  target_language: "python"
+  legacy_path: "examples/heat1d_f90/legacy/heat1d.f90"
+  modern_output_path: "examples/heat1d_f90/tests"
+  license: "MIT"
+  license_confirmed: true
+  ai_sharing_allowed: true
+
+execution:
+  working_dir: "."
+  legacy_build_cmd: "gfortran -std=f2008 -O2 -Wall -Wextra -Werror examples/heat1d_f90/legacy/heat1d.f90 -o examples/heat1d_f90/legacy/heat1d.out"
+  legacy_run_cmd: "./examples/heat1d_f90/legacy/heat1d.out"
+  modern_build_cmd: ""
+  modern_run_cmd: "python examples/heat1d_f90/tests/planted_bug_heat1d.py"
+  timeout_seconds: 30
+
+verification:
+  golden_output_path: "examples/heat1d_f90/tests/golden_output.txt"
+  actual_output_path: "stdout"
+  atol: 1.0e-6
+  rtol: 1.0e-6
+  benchmark_runs: 1
+
+notes: "Planted-bug fixture for AMO-16: verify.py must exit non-zero (FAIL)."

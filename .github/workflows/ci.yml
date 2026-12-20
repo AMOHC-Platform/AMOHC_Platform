@@ -23,34 +23,43 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
-      - name: Verify gcc and install Python dev dependencies
+      - name: Verify gcc, gfortran, and install Python dev dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran
           gcc --version
+          gfortran --version
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
       - name: Run pytest unit test suite
         run: pytest -v
 
-      - name: Validate heat1d_c connectors
+      - name: Validate heat1d_c and heat1d_f90 connectors
         run: |
           python tools/check_connector.py connectors/heat1d_c/connector.yaml
           python tools/check_connector.py examples/heat1d_c/tests/planted_bug_connector.yaml
+          python tools/check_connector.py connectors/heat1d_f90/connector.yaml
+          python tools/check_connector.py examples/heat1d_f90/tests/planted_bug_connector.yaml
 
-      - name: Verify clean heat1d_c port passes
-        run: python tools/verify.py connectors/heat1d_c/connector.yaml
-
-      - name: Verify planted bug fails verification (anti-cheat check)
+      - name: Verify clean heat1d_c and heat1d_f90 ports pass
         run: |
-          set +e
-          python tools/verify.py examples/heat1d_c/tests/planted_bug_connector.yaml
-          status=$?
-          set -e
-          if [ "$status" -eq 0 ]; then
-            echo "FAIL: Planted bug unexpectedly passed tools/verify.py!"
-            exit 1
-          fi
-          echo "PASS: Planted bug failed tools/verify.py as expected (exit=$status)."
+          python tools/verify.py connectors/heat1d_c/connector.yaml
+          python tools/verify.py connectors/heat1d_f90/connector.yaml
+
+      - name: Verify planted bugs fail verification (anti-cheat check)
+        run: |
+          for cfg in examples/heat1d_c/tests/planted_bug_connector.yaml examples/heat1d_f90/tests/planted_bug_connector.yaml; do
+            set +e
+            python tools/verify.py "$cfg"
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              echo "FAIL: Planted bug unexpectedly passed tools/verify.py ($cfg)!"
+              exit 1
+            fi
+            echo "PASS: Planted bug failed tools/verify.py as expected ($cfg, exit=$status)."
+          done
 
       - name: Build and smoke-test Docker sandbox image
         run: |

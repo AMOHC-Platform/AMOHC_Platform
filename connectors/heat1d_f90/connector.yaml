@@ -1,0 +1,29 @@
+# Codebase Connector Configuration for heat1d_f90
+# Milestone 2 Fortran 90 benchmark: 1D heat diffusion (Fortran 90 -> Python)
+
+project:
+  name: "heat1d_f90"
+  legacy_language: "fortran"
+  target_language: "python"
+  legacy_path: "examples/heat1d_f90/legacy/heat1d.f90"
+  modern_output_path: "examples/heat1d_f90/modern"
+  license: "MIT"
+  license_confirmed: true
+  ai_sharing_allowed: true
+
+execution:
+  working_dir: "."
+  legacy_build_cmd: "gfortran -std=f2008 -O2 -Wall -Wextra -Werror examples/heat1d_f90/legacy/heat1d.f90 -o examples/heat1d_f90/legacy/heat1d.out"
+  legacy_run_cmd: "./examples/heat1d_f90/legacy/heat1d.out"
+  modern_build_cmd: ""
+  modern_run_cmd: "python examples/heat1d_f90/modern/heat1d.py"
+  timeout_seconds: 30
+
+verification:
+  golden_output_path: "examples/heat1d_f90/tests/golden_output.txt"
+  actual_output_path: "stdout"
+  atol: 1.0e-6
+  rtol: 1.0e-6
+  benchmark_runs: 3
+
+notes: "Milestone 2 Fortran 90 benchmark. Legacy heat1d.f90 uses 1-based indexing (1..n) and remains strictly read-only."
