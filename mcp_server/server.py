@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
@@ -15,6 +17,13 @@ if str(REPO_ROOT) not in sys.path:
 
 from mcp_server import FRAMEWORK_VERSION, SERVER_NAME  # noqa: E402
 from mcp_server.content import get_mcp_url  # noqa: E402
+from mcp_server.guardrails import (  # noqa: E402
+    DEFAULT_RATE_LIMIT,
+    DEFAULT_RATE_WINDOW_SECONDS,
+    RateLimiter,
+    authenticate_request,
+    emit_audit_log,
+)
 from mcp_server.protocol import TOOL_DEFINITIONS, handle_jsonrpc_request  # noqa: E402
 
 MAX_HTTP_BODY_BYTES = 64 * 1024
@@ -55,20 +64,73 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
         # Never log request payloads or user data.
         return
 
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: dict[str, Any],
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        if extra_headers:
+            for key, val in extra_headers.items():
+                self.send_header(key, val)
         self.end_headers()
         self.wfile.write(raw)
 
+    def _client_ip(self) -> str:
+        forwarded = self.headers.get("X-Forwarded-For", "").strip()
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+        return self.client_address[0] if self.client_address else "unknown"
+
+    def _enforce_guardrails(self, method: str, path: str, start: float) -> bool:
+        ip = self._client_ip()
+        authed, auth_err = authenticate_request(self.headers.get("Authorization"))
+        if not authed:
+            emit_audit_log(
+                method=method,
+                path=path,
+                status=401,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                client_ip=ip,
+            )
+            self._send_json(401, {"error": auth_err or "Unauthorized"})
+            return False
+
+        limiter: RateLimiter | None = getattr(self.server, "rate_limiter", None)
+        if limiter is not None:
+            allowed, retry_after = limiter.check(ip)
+            if not allowed:
+                emit_audit_log(
+                    method=method,
+                    path=path,
+                    status=429,
+                    latency_ms=(time.perf_counter() - start) * 1000.0,
+                    client_ip=ip,
+                )
+                self._send_json(
+                    429,
+                    {"error": "Rate limit exceeded. Try again later.", "retry_after_seconds": retry_after},
+                    extra_headers={"Retry-After": str(retry_after)},
+                )
+                return False
+        return True
+
     def do_GET(self) -> None:  # noqa: N802
+        start = time.perf_counter()
         path = self.path.split("?", 1)[0]
+        ip = self._client_ip()
+        if not self._enforce_guardrails("GET", path, start):
+            return
+
         if path == "/health":
+            status = 200
             self._send_json(
-                200,
+                status,
                 {
                     "status": "ok",
                     "server": SERVER_NAME,
@@ -76,11 +138,10 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
                     "read_only": True,
                 },
             )
-            return
-
-        if path == "/":
+        elif path == "/":
+            status = 200
             self._send_json(
-                200,
+                status,
                 {
                     "server": SERVER_NAME,
                     "version": FRAMEWORK_VERSION,
@@ -90,27 +151,44 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
                     "tools": [tool["name"] for tool in TOOL_DEFINITIONS],
                 },
             )
-            return
+        else:
+            status = 404
+            self._send_json(status, {"error": "Not found"})
 
-        self._send_json(404, {"error": "Not found"})
+        emit_audit_log(
+            method="GET",
+            path=path,
+            status=status,
+            latency_ms=(time.perf_counter() - start) * 1000.0,
+            client_ip=ip,
+        )
 
     def do_POST(self) -> None:  # noqa: N802
+        start = time.perf_counter()
         path = self.path.split("?", 1)[0]
+        ip = self._client_ip()
+        if not self._enforce_guardrails("POST", path, start):
+            return
+
         if path != "/mcp":
             self._send_json(404, {"error": "Not found"})
+            emit_audit_log(method="POST", path=path, status=404, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return
 
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             self._send_json(400, {"error": "Invalid Content-Length header"})
+            emit_audit_log(method="POST", path=path, status=400, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return
 
         if length <= 0 or length > MAX_HTTP_BODY_BYTES:
+            status = 413 if length > MAX_HTTP_BODY_BYTES else 400
             self._send_json(
-                413 if length > MAX_HTTP_BODY_BYTES else 400,
+                status,
                 {"error": f"Request body must be between 1 and {MAX_HTTP_BODY_BYTES} bytes."},
             )
+            emit_audit_log(method="POST", path=path, status=status, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return
 
         raw_body = self.rfile.read(length)
@@ -125,19 +203,42 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
                     "error": {"code": -32700, "message": f"Parse error: {exc}"},
                 },
             )
+            emit_audit_log(method="POST", path=path, status=400, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return
+
+        tool_name: str | None = None
+        if isinstance(payload, dict) and payload.get("method") == "tools/call":
+            params = payload.get("params")
+            if isinstance(params, dict) and isinstance(params.get("name"), str):
+                tool_name = params["name"]
 
         response = handle_jsonrpc_request(payload)
         if response is None:
             self.send_response(204)
             self.end_headers()
+            emit_audit_log(method="POST", path=path, status=204, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip, tool_name=tool_name)
             return
-        self._send_json(200, response)
+
+        err = response.get("error")
+        status = 400 if isinstance(err, dict) and err.get("code") in (-32600, -32602) else 200
+        self._send_json(status, response)
+        emit_audit_log(method="POST", path=path, status=status, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip, tool_name=tool_name)
 
 
-def create_http_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-    """Create a read-only HTTP MCP server bound to host:port."""
-    return ThreadingHTTPServer((host, port), AMOHCMCPHttpHandler)
+def create_http_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    *,
+    rate_limiter: RateLimiter | None = None,
+) -> ThreadingHTTPServer:
+    """Create a read-only HTTP MCP server bound to host:port with guardrails."""
+    httpd = ThreadingHTTPServer((host, port), AMOHCMCPHttpHandler)
+    if rate_limiter is None:
+        max_reqs = int(os.environ.get("AMOHC_MCP_RATE_LIMIT", str(DEFAULT_RATE_LIMIT)))
+        window_secs = float(os.environ.get("AMOHC_MCP_RATE_WINDOW", str(DEFAULT_RATE_WINDOW_SECONDS)))
+        rate_limiter = RateLimiter(max_requests=max_reqs, window_seconds=window_secs)
+    httpd.rate_limiter = rate_limiter  # type: ignore[attr-defined]
+    return httpd
 
 
 def run_http(host: str = "127.0.0.1", port: int = 8765) -> int:
