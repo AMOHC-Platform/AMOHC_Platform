@@ -42,27 +42,11 @@ jobs:
           python tools/check_connector.py connectors/heat1d_f90/connector.yaml
           python tools/check_connector.py examples/heat1d_f90/tests/planted_bug_connector.yaml
 
-      - name: Verify clean heat1d_c and heat1d_f90 ports pass
-        run: |
-          python tools/verify.py connectors/heat1d_c/connector.yaml
-          python tools/verify.py connectors/heat1d_f90/connector.yaml
-
-      - name: Verify planted bugs fail verification (anti-cheat check)
-        run: |
-          for cfg in examples/heat1d_c/tests/planted_bug_connector.yaml examples/heat1d_f90/tests/planted_bug_connector.yaml; do
-            set +e
-            python tools/verify.py "$cfg"
-            status=$?
-            set -e
-            if [ "$status" -eq 0 ]; then
-              echo "FAIL: Planted bug unexpectedly passed tools/verify.py ($cfg)!"
-              exit 1
-            fi
-            echo "PASS: Planted bug failed tools/verify.py as expected ($cfg, exit=$status)."
-          done
+      - name: Run C and Fortran benchmark suite and planted-bug regression gate
+        run: python tools/run_benchmarks.py
 
       - name: Build and smoke-test Docker sandbox image
         run: |
-          rm -f examples/heat1d_c/legacy/heat1d.exe
+          rm -f examples/heat1d_c/legacy/heat1d.exe examples/heat1d_f90/legacy/heat1d.out
           python tools/sandbox_run.py --build-image --backend docker
           python tools/verify.py --sandbox --sandbox-backend docker connectors/heat1d_c/connector.yaml

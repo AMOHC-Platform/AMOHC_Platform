@@ -54,7 +54,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 6. `tools/map_deps.py` — **`Ready` (`AMO-13`)** — Parses Fortran/C/C++/CUDA files read-only into a dependency graph (`dep_graph.json`) and bottom-up port order.
 7. `tools/check_knowledge.py` — **`Ready` (`AMO-23`)** — Blocks porting if line citations, open questions, or human confirmations are missing in `knowledge.json`.
 8. `tools/mme_board.py` — **`Ready` (`AMO-24`)** — Generates isolated per-project Kanban boards (`work/<project>/board.json`), protects existing/pending tickets (`--merge` / `--force`), warns about pending sibling projects (`list-pending`), and enforces `approved_by_human == true` + `Verified` dependencies (`check-approved`).
-9. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
+9. `tools/run_benchmarks.py` — **`Ready` (`AMO-20`)** — Runs all C and Fortran connectors plus planted-bug regression checks (`benchmarks/RESULTS.md`) with `0` false passes and CI gating (supports `--sandbox` and `--json`).
 10. `tools/mme_server.py` + `tools/mme_ui/` — **`Ready` (`AMO-26`)** — Serves the 100% local `127.0.0.1` MME Kanban web UI for inspecting legacy context, answering open questions, approving tickets (`board.json`), and logging missing-tool requests (`create-tool`).
 11. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
 12. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
@@ -75,7 +75,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   * **`Ready`:** `setup-adapter` (`AMO-19`), `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
   * **`Planned`:** `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `2` Ready):**
-  1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`)**; expands in `AMO-20`)
+  1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`, `AMO-20`)**) → runs `pytest`, `check_connector.py`, `tools/run_benchmarks.py`, and Docker sandbox smoke tests
   2. Portfolio Docs Auto-Sync (`.github/workflows/sync-portfolio-docs.yml` — **`Ready` (`AMO-28`)**) → refreshes `nikhilchakravarthy.me/amohc` on `docs/**` or `CHANGELOG.md` merge to `main`
 
 ---
