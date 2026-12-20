@@ -61,6 +61,16 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "approved_by_human == true",
             "interactive multiple-choice",
         ),
+        "create-tool": (
+            "tools/registry.yaml",
+            "tools/_template.py",
+            "connectors/<project>/tools/",
+            "extractor_cmd",
+            "submit_cmd",
+            "NaN",
+            "tool_requests.json",
+            "mme_server.py",
+        ),
     }
     for skill_name, required_phrases in expected.items():
         skill_path = REPO_ROOT / ".agents" / "skills" / skill_name / "SKILL.md"

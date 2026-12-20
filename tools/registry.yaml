@@ -242,8 +242,9 @@ tools:
       - tolerance-check
       - nan-guard
       - multi-file-outputs
+      - adapter-tool-hooks
       - speed-benchmark
-    purpose: "Build/run modern code against single or multi-file golden outputs within atol/rtol, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
+    purpose: "Build/run modern code (including optional execution.submit_cmd and verification.extractor_cmd hooks) against single or multi-file golden outputs within atol/rtol, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
     cli: "python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>"
     inputs:
       - "connector.yaml"
