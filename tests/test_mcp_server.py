@@ -179,3 +179,80 @@ def test_security_boundaries_block_traversal_extra_args_and_shell_writes() -> No
         assert "os.system" not in src
         assert "write_text" not in src
         assert "write_bytes" not in src
+
+
+def test_http_rate_limit_429_and_oversized_input_400(caplog) -> None:
+    """HTTP server must reject rate-limit bursts with 429 and oversized params with 400 without logging payloads."""
+    from mcp_server.guardrails import MAX_PARAM_LENGTH, RateLimiter
+
+    limiter = RateLimiter(max_requests=2, window_seconds=60.0)
+    httpd = server.create_http_server(host="127.0.0.1", port=0, rate_limiter=limiter)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    secret_marker = "DO_NOT_LOG_THIS_PAYLOAD_TOKEN"
+    try:
+        with caplog.at_level("INFO", logger="amohc.mcp.audit"):
+            # 1st request: oversized parameter -> HTTP 400.
+            oversized_slug = "x" * (MAX_PARAM_LENGTH + 5) + secret_marker
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/mcp",
+                data=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "get_doc", "arguments": {"slug": oversized_slug}},
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_400:
+                urllib.request.urlopen(bad_req, timeout=5)
+            assert exc_400.value.code == 400
+
+            # 2nd request: valid /health -> HTTP 200.
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as resp:
+                assert resp.status == 200
+
+            # 3rd request from same IP exceeds max_requests=2 -> HTTP 429.
+            with pytest.raises(urllib.error.HTTPError) as exc_429:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5)
+            assert exc_429.value.code == 429
+            assert exc_429.value.headers.get("Retry-After") is not None
+
+        # Verify structured audit logs contain metadata only, never request arguments/payloads.
+        assert len(caplog.records) == 3
+        for rec in caplog.records:
+            assert secret_marker not in rec.message
+            parsed = json.loads(rec.message)
+            assert {"timestamp", "method", "path", "tool", "status", "latency_ms", "client_hash"}.issubset(parsed.keys())
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+
+
+def test_http_optional_auth_hook_enforces_bearer_token_when_configured(monkeypatch) -> None:
+    """When AMOHC_MCP_API_KEY is set, requests must provide a matching Bearer token."""
+    monkeypatch.setenv("AMOHC_MCP_API_KEY", "test-secret-key-123")
+    httpd = server.create_http_server(host="127.0.0.1", port=0)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as exc_401:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5)
+        assert exc_401.value.code == 401
+
+        authed_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/health",
+            headers={"Authorization": "Bearer test-secret-key-123"},
+        )
+        with urllib.request.urlopen(authed_req, timeout=5) as resp:
+            assert resp.status == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

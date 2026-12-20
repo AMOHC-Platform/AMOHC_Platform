@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-> **Status:** Core read-only server (`AMO-10`) is **Ready** in `mcp_server/`. Public guardrails/deployment (`AMO-11`) and Lesson Card tools (`AMO-32`) are planned next in Milestone 4.
+> **Status:** Read-only server (`AMO-10`) and public guardrails (`AMO-11`) are **Ready** in `mcp_server/`. Vercel deployment (`AMO-39`) and Lesson Card tools (`AMO-32`) are next in Milestone 4.
 
 The **AMOHC MCP Server** (*Model Context Protocol*) distributes reviewed, versioned AMOHC workflows, roles, skills, templates, documentation, and sanitized **Lesson Cards** to AI coding tools (**Google Antigravity**, **Claude Code**) working in external lab repositories.
 
@@ -12,8 +12,12 @@ HPC laboratories often work with export-controlled, unpublished, or proprietary 
 
 - **Strictly Read-Only:** Serves only public, reviewed AMOHC framework assets from versioned releases.
 - **Zero Lab Code Accepted:** Never accepts lab source files, golden outputs, or runtime data; never executes shell commands or compilers.
-- **Zero Payload Logging:** Logs only operational metrics (timestamp, tool name, status code, latency)—never request arguments or user data.
-- **Hardened Public Guardrails (`AMO-11`):** Per-IP rate limiting, strict input-parameter size caps, semantic versioning, cost-capped serverless hosting (`$0/month` free tier target), and auth-ready middleware so login/API keys can be enabled later without breaking clients.
+- **Zero Payload Logging:** Logs only operational metadata (`timestamp`, `method`, `path`, `tool`, `status`, `latency_ms`, one-way `client_hash`)—never request arguments, raw IPs, tokens, or user data.
+- **Public Guardrails (`AMO-11` Ready):**
+  - Per-IP sliding-window rate limiting (`HTTP 429` + `Retry-After`), configurable via `AMOHC_MCP_RATE_LIMIT` (default `60`) and `AMOHC_MCP_RATE_WINDOW` (default `60` seconds).
+  - Strict input caps (`MAX_PARAM_LENGTH = 128`, `MAX_PARAMS_COUNT = 8`, scalar-only arguments, `HTTP 400` on oversized/nested inputs, `HTTP 413` above `64 KB` body).
+  - Auth-ready middleware hook: public by default, or set `AMOHC_MCP_API_KEY` in hosting env vars to require `Authorization: Bearer <token>` (`HTTP 401` on mismatch)—zero secrets in Git.
+  - Cost-capped serverless hosting (`$0/month` Vercel Hobby tier spend cap, wired in `AMO-39`).
 
 ---
 

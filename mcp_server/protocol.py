@@ -6,6 +6,7 @@ import json
 from typing import Any, Callable
 
 from mcp_server import FRAMEWORK_VERSION, SERVER_NAME, content
+from mcp_server.guardrails import InputCapError, validate_tool_arguments
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
@@ -215,8 +216,10 @@ def handle_jsonrpc_request(payload: Any) -> dict[str, Any] | None:
             return _jsonrpc_error(req_id, -32602, f"Unknown tool: {tool_name!r}")
         if arguments is None:
             arguments = {}
-        if not isinstance(arguments, dict):
-            return _jsonrpc_error(req_id, -32602, "Tool `arguments` must be a JSON object.")
+        try:
+            validate_tool_arguments(arguments)
+        except InputCapError as exc:
+            return _jsonrpc_error(req_id, -32602, str(exc))
         try:
             data = _TOOL_HANDLERS[tool_name](arguments)
         except (ValueError, FileNotFoundError) as exc:
