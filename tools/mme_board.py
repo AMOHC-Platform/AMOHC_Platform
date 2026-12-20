@@ -24,7 +24,7 @@ BOARD_COLUMNS = (
 )
 PENDING_STATUSES = frozenset({"Backlog", "Needs User Review", "Approved", "In Progress"})
 AGENT_ROLES = ("manager", "mapper", "extractor", "porter", "structurer", "verifier", "optimizer")
-TICKET_TYPES = ("port", "test", "verify", "extract", "optimize", "structure")
+TICKET_TYPES = ("port", "test", "verify", "extract", "optimize", "structure", "tool_request")
 REQUIRED_TICKET_FIELDS = (
     "id",
     "title",
