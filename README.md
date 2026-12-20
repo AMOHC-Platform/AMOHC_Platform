@@ -44,7 +44,7 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`8` Ready + `4` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`9` Ready + `3` Planned Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
@@ -55,7 +55,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 7. `tools/check_knowledge.py` — **`Ready` (`AMO-23`)** — Blocks porting if line citations, open questions, or human confirmations are missing in `knowledge.json`.
 8. `tools/mme_board.py` — **`Ready` (`AMO-24`)** — Generates isolated per-project Kanban boards (`work/<project>/board.json`), protects existing/pending tickets (`--merge` / `--force`), warns about pending sibling projects (`list-pending`), and enforces `approved_by_human == true` + `Verified` dependencies (`check-approved`).
 9. `tools/run_benchmarks.py` — *Planned (`AMO-20`)* — Runs all C/Fortran benchmarks + planted bugs to block regressions in CI.
-10. `tools/mme_server.py` — *Planned (`AMO-26`)* — Serves the local `localhost` MME Kanban UI for reviewing context, approving tickets, and requesting missing tools (triggering an auto-PR for reusable tools).
+10. `tools/mme_server.py` + `tools/mme_ui/` — **`Ready` (`AMO-26`)** — Serves the 100% local `127.0.0.1` MME Kanban web UI for inspecting legacy context, answering open questions, approving tickets (`board.json`), and logging missing-tool requests (`create-tool`).
 11. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
 12. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
 * **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
