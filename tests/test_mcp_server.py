@@ -1,0 +1,181 @@
+"""Unit tests for the read-only AMOHC MCP server (stdio + HTTP transports)."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcp_server import content, server  # noqa: E402
+from mcp_server.protocol import handle_jsonrpc_request  # noqa: E402
+
+
+def test_read_only_tools_return_reviewed_repo_content(monkeypatch) -> None:
+    """All 9 read-only MCP tools should return reviewed repo assets and respect AMOHC_MCP_URL."""
+    monkeypatch.setenv("AMOHC_MCP_URL", "https://internal-hpc.example.org/mcp")
+    ver = content.get_version()
+    assert ver["read_only"] is True
+    assert ver["mcp_url"] == "https://internal-hpc.example.org/mcp"
+
+    skills = content.list_skills()["skills"]
+    skill_names = {s["name"] for s in skills}
+    assert {"port-routine", "verify-and-benchmark", "mme-manager"}.issubset(skill_names)
+    assert "# Skill: Port Routine" in content.get_skill("port-routine")["content"]
+
+    roles = content.list_roles()["roles"]
+    role_names = {r["name"] for r in roles}
+    assert {"porter", "verifier", "manager"}.issubset(role_names)
+    assert "# Role: Porter" in content.get_role("porter")["content"]
+
+    wf = content.get_workflow("modernize-codebase")
+    assert "Human Approved: yes" in wf["content"]
+
+    tpl_default = content.get_connector_template("default")
+    assert "legacy_path" in tpl_default["connector_yaml"]
+    tpl_mpi = content.get_connector_template("mpi")
+    assert "mpirun" in tpl_mpi["profile_notes"]
+
+    docs = content.list_docs()["docs"]
+    doc_slugs = {d["slug"] for d in docs}
+    assert {"overview", "verification", "mcp-tools", "changelog"}.issubset(doc_slugs)
+    assert "# Verification" in content.get_doc("verification")["content"]
+    assert "# Changelog" in content.get_doc("changelog")["content"]
+
+
+def test_stdio_transport_handles_initialize_list_and_call() -> None:
+    """Local stdio transport must answer initialize, tools/list, and tools/call cleanly."""
+    requests = "\n".join(
+        [
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "list_skills", "arguments": {}},
+                }
+            ),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "get_connector_template", "arguments": {"profile": "default"}},
+                }
+            ),
+            "{bad json",
+        ]
+    ) + "\n"
+
+    out = io.StringIO()
+    rc = server.run_stdio(stdin=io.StringIO(requests), stdout=out)
+    assert rc == 0
+
+    lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+    # Notification emits no response, so 5 responses total.
+    assert [msg["id"] for msg in lines] == [1, 2, 3, 4, None]
+    assert lines[0]["result"]["serverInfo"]["name"] == "amohc-mcp"
+    tool_names = {t["name"] for t in lines[1]["result"]["tools"]}
+    assert "list_roles" in tool_names and "get_doc" in tool_names
+
+    skills_payload = json.loads(lines[2]["result"]["content"][0]["text"])
+    assert any(s["name"] == "port-routine" for s in skills_payload["skills"])
+    tpl_payload = json.loads(lines[3]["result"]["content"][0]["text"])
+    assert "verification:" in tpl_payload["connector_yaml"]
+    assert lines[4]["error"]["code"] == -32700
+
+
+def test_http_transport_serves_health_and_mcp_jsonrpc() -> None:
+    """HTTP transport must serve GET /health, GET /, and POST /mcp JSON-RPC 2.0."""
+    httpd = server.create_http_server(host="127.0.0.1", port=0)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as resp:
+            assert resp.status == 200
+            health = json.loads(resp.read().decode("utf-8"))
+            assert health["status"] == "ok" and health["read_only"] is True
+
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/mcp",
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 10,
+                    "method": "tools/call",
+                    "params": {"name": "list_roles", "arguments": {}},
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert resp.status == 200
+            rpc = json.loads(resp.read().decode("utf-8"))
+            roles_data = json.loads(rpc["result"]["content"][0]["text"])
+            assert any(r["name"] == "porter" for r in roles_data["roles"])
+
+        # Oversized body must be rejected with HTTP 413.
+        big_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/mcp",
+            data=b"{" + b" " * (server.MAX_HTTP_BODY_BYTES + 10) + b"}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(big_req, timeout=5)
+        assert exc_info.value.code == 413
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+
+
+def test_security_boundaries_block_traversal_extra_args_and_shell_writes() -> None:
+    """Server must block path traversal, reject lab-file/extra args, and contain zero shell/write calls."""
+    for bad_slug in ("../AGENTS.md", "../../etc/passwd", "a/b", "a\\b", ""):
+        res = handle_jsonrpc_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "get_doc", "arguments": {"slug": bad_slug}},
+            }
+        )
+        assert res is not None and res["result"]["isError"] is True
+
+    # Reject unexpected arguments (e.g. attempts to pass lab source code).
+    extra_arg_res = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "get_skill",
+                "arguments": {"name": "port-routine", "lab_source": "subroutine foo()"},
+            },
+        }
+    )
+    assert extra_arg_res is not None and extra_arg_res["result"]["isError"] is True
+    assert "Unexpected argument" in extra_arg_res["result"]["content"][0]["text"]
+
+    # Static check: mcp_server/ never imports subprocess or writes files.
+    for py_file in (REPO_ROOT / "mcp_server").glob("*.py"):
+        src = py_file.read_text(encoding="utf-8")
+        assert "subprocess" not in src
+        assert "os.system" not in src
+        assert "write_text" not in src
+        assert "write_bytes" not in src
