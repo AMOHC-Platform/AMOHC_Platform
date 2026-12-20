@@ -1,0 +1,178 @@
+# AMOHC Core Tool Registry
+# Lists every script under tools/ so AI coding tools and contributors discover existing tools
+# without reimplementing functionality or bypassing safety/verification gates.
+
+version: 1
+
+contract:
+  template: "tools/_template.py"
+  contributor_guide: "docs/contributing-tools.md"
+  standard_flags:
+    - "--connector <path/to/connector.yaml>"
+    - "--json"
+  standard_exit_codes:
+    0: "PASS / OK"
+    1: "FAIL / verification, schema, or safety check failed"
+    2: "Usage error or missing dependency"
+
+tools:
+  - name: _template
+    script: tools/_template.py
+    role: contributor
+    purpose: "Starter contract template enforcing --connector, --json, exit codes 0/1/2, read-only legacy guards, timeouts, and NaN/Inf rejection."
+    cli: "python tools/_template.py --connector <connector.yaml> [--input <file>] [--output <file>] [--timeout 30] [--json]"
+    inputs:
+      - "connector.yaml"
+      - "optional input/output paths"
+    outputs:
+      - "PASS/FAIL/USAGE_ERROR status line or structured JSON"
+    exit_codes:
+      0: "PASS"
+      1: "FAIL (validation error, non-finite number, legacy write violation, or timeout)"
+      2: "Usage error or missing dependency"
+
+  - name: setup_adapter
+    script: tools/setup_adapter.py
+    role: setup
+    purpose: "Scan a legacy codebase read-only for license, build system, compilers, and MPI/OpenMP/Slurm flags, then draft connector.yaml and progress.md."
+    cli: "python tools/setup_adapter.py {scan <repo> [--json] | draft --repo <repo> --name <project> [--confirm-license]}"
+    inputs:
+      - "legacy repository directory or source file"
+    outputs:
+      - "connectors/<project>/connector.yaml (draft)"
+      - "work/<project>/progress.md (draft)"
+      - "optional JSON scan summary"
+    exit_codes:
+      0: "Scan or draft completed"
+      1: "Invalid repo path or OS error"
+      2: "Invalid CLI usage"
+
+  - name: check_connector
+    script: tools/check_connector.py
+    role: all
+    purpose: "Pre-flight validator confirming connector.yaml paths, confirmed license/AI flags, tolerances, outputs, and benchmark_runs."
+    cli: "python tools/check_connector.py <path/to/connector.yaml>"
+    inputs:
+      - "connector.yaml"
+    outputs:
+      - "PASS/FAIL validation report to stdout"
+    exit_codes:
+      0: "PASS (connector.yaml is valid)"
+      1: "FAIL (missing/invalid fields, missing files, or usage error)"
+
+  - name: map_deps
+    script: tools/map_deps.py
+    role: mapper
+    purpose: "Parse Fortran, C, C++, and CUDA files read-only into a dependency graph and bottom-up routine porting order."
+    cli: "python tools/map_deps.py <legacy_target> [--format markdown|json] [--json-out <dep_graph.json>] [--md-out <summary.md>]"
+    inputs:
+      - "legacy source directory or file"
+    outputs:
+      - "dep_graph.json (optional)"
+      - "Markdown dependency table + Mermaid graph"
+    exit_codes:
+      0: "Mapping succeeded"
+      1: "Missing target or no supported source files found"
+      2: "Invalid CLI usage"
+
+  - name: check_knowledge
+    script: tools/check_knowledge.py
+    role: extractor
+    purpose: "Block porting until knowledge.json includes valid routine line citations, zero unanswered open questions, and human_confirmed: true."
+    cli: "python tools/check_knowledge.py <path/to/knowledge.json>"
+    inputs:
+      - "knowledge.json"
+    outputs:
+      - "PASS/FAIL knowledge validation summary"
+    exit_codes:
+      0: "PASS (knowledge.json confirmed and complete)"
+      1: "FAIL (missing line citations, open questions, unconfirmed routine, or bad usage)"
+
+  - name: mme_board
+    script: tools/mme_board.py
+    role: manager
+    purpose: "Generate per-project Kanban boards (board.json), guard existing/pending projects, check/poll human approvals, and transition ticket statuses."
+    cli: "python tools/mme_board.py {generate|list-pending|validate|check-approved|wait-approved|approve|move} [options]"
+    inputs:
+      - "connector.yaml, dep_graph.json, knowledge.json, board.json"
+    outputs:
+      - "work/<project>/board.json"
+      - "PASS/FAIL/WARNING status messages"
+    exit_codes:
+      0: "Command succeeded / gate approved"
+      1: "Validation, gate block, overwrite guard, or timeout failure"
+      2: "Invalid CLI usage"
+
+  - name: mme_server
+    script: tools/mme_server.py
+    role: manager
+    purpose: "Serve AMOHC's local-only 127.0.0.1 MME Kanban web UI for viewing context, answering questions, approving tickets, and logging missing tools."
+    cli: "python tools/mme_server.py <work_dir> [--host 127.0.0.1] [--port 8765] [--open]"
+    inputs:
+      - "work/<project>/ or work/ directory containing board.json"
+    outputs:
+      - "Local HTTP web UI & JSON API at http://127.0.0.1:<port>"
+    exit_codes:
+      0: "Server stopped cleanly"
+      1: "Non-loopback host rejected, bind error, or invalid workspace state"
+      2: "Invalid CLI usage"
+
+  - name: check_structure_equivalence
+    script: tools/check_structure_equivalence.py
+    role: structurer
+    purpose: "AST-based guard proving structure-only layout reorganizations leave Python function signatures, bodies, classes, and constants untouched."
+    cli: "python tools/check_structure_equivalence.py --before <snapshot_dir> --after <restructured_dir>"
+    inputs:
+      - "before Python directory snapshot"
+      - "after Python directory"
+    outputs:
+      - "PASS/FAIL AST equivalence report"
+    exit_codes:
+      0: "PASS (zero AST logic/signature/constant differences)"
+      1: "FAIL (function, class, constant, or syntax mismatch)"
+      2: "Invalid CLI usage"
+
+  - name: sandbox_run
+    script: tools/sandbox_run.py
+    role: verifier
+    purpose: "Execute build and verification commands inside an isolated container (Docker/Podman: non-root, --network=none, :ro legacy_path) or Windows WSL 2 bridge."
+    cli: "python tools/sandbox_run.py [--build-image] [--cmd <shell_cmd>] [--backend auto|docker|podman|wsl] [--workdir .] [--legacy-path <path>] [--timeout 30] [--require-container]"
+    inputs:
+      - "shell command and host workspace/legacy paths"
+    outputs:
+      - "sandboxed stdout/stderr, elapsed timing, and wrapped command exit code"
+    exit_codes:
+      0: "Sandboxed command (or image build) succeeded"
+      1: "Sandbox backend unavailable, build failed, or wrapped command exited with 1"
+      124: "Sandboxed command exceeded timeout"
+      2: "Invalid CLI usage"
+
+  - name: verify
+    script: tools/verify.py
+    role: verifier
+    purpose: "Build/run modern code against single or multi-file golden outputs within atol/rtol, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
+    cli: "python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>"
+    inputs:
+      - "connector.yaml"
+      - "golden output file(s)"
+    outputs:
+      - "PASS/FAIL diagnostics, max_diff, and SPEED comparison line"
+    exit_codes:
+      0: "PASS (all numeric/text outputs matched within tolerances)"
+      1: "FAIL (build/run crash, NaN/Inf, missing/empty output, mismatch, or timeout)"
+      2: "Invalid CLI usage"
+
+  - name: run_benchmarks
+    script: tools/run_benchmarks.py
+    role: verifier
+    purpose: "Auto-discover all C/Fortran connectors and paired planted-bug fixtures, enforce 0 false passes, and guard CI against regressions."
+    cli: "python tools/run_benchmarks.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] [--benchmark <name>] [--json]"
+    inputs:
+      - "connectors/*/connector.yaml"
+      - "examples/*/tests/planted_bug*connector*.yaml"
+    outputs:
+      - "Benchmark suite PASS/FAIL table or structured JSON scoreboard"
+    exit_codes:
+      0: "PASS (all clean benchmarks passed and all planted bugs caught with false_passes == 0)"
+      1: "FAIL (clean regression, false pass, invalid fixture, or missing coverage)"
+      2: "Invalid CLI usage"
