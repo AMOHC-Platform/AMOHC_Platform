@@ -45,6 +45,9 @@ jobs:
       - name: Run C and Fortran benchmark suite and planted-bug regression gate
         run: python tools/run_benchmarks.py
 
+      - name: Run agentic harness and workflow evals
+        run: python tools/eval_harness.py
+
       - name: Build and smoke-test Docker sandbox image
         run: |
           rm -f examples/heat1d_c/legacy/heat1d.exe examples/heat1d_f90/legacy/heat1d.out

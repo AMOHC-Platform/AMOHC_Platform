@@ -44,7 +44,7 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`9` Ready + `3` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`12` Ready + `1` Planned Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
@@ -56,8 +56,9 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 8. `tools/mme_board.py` — **`Ready` (`AMO-24`)** — Generates isolated per-project Kanban boards (`work/<project>/board.json`), protects existing/pending tickets (`--merge` / `--force`), warns about pending sibling projects (`list-pending`), and enforces `approved_by_human == true` + `Verified` dependencies (`check-approved`).
 9. `tools/run_benchmarks.py` — **`Ready` (`AMO-20`)** — Runs all C and Fortran connectors plus planted-bug regression checks (`benchmarks/RESULTS.md`) with `0` false passes and CI gating (supports `--sandbox` and `--json`).
 10. `tools/mme_server.py` + `tools/mme_ui/` — **`Ready` (`AMO-26`)** — Serves the 100% local `127.0.0.1` MME Kanban web UI for inspecting legacy context, answering open questions, approving tickets (`board.json`), and logging missing-tool requests (`create-tool`).
-11. `tools/_template.py` + `tools/registry.yaml` — *Planned (`AMO-29`, `AMO-30`)* — Plug-in tool contract & registry; if a needed tool doesn't exist yet, the user adds/approves it via MME and `create-tool` scaffolds it + opens an **automatic PR** (or keeps lab-only helpers in `connectors/<name>/tools/`).
-12. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
+11. `tools/_template.py` + `tools/registry.yaml` — **`Ready` (`AMO-29`)** *(hooks & `create-tool` skill in `AMO-30`)* — Extensible plug-in tool SDK (`--connector`, `--json`, `--sandbox`, custom parser hooks, exit codes `0`/`1`/`2`, safety guards) & capability-tagged registry ([contributor guide](docs/contributing-tools.md)); lab-specific helpers stay in `connectors/<name>/tools/`.
+12. `tools/eval_harness.py` — **`Ready` (`AMO-29`)** — Automated agentic harness evaluator checking registry/disk sync, `.agents/` role & skill wiring, adapter-local tools, end-to-end multi-agent workflow replay, and red-team safety guardrails.
+13. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
 * **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
 
 ---
@@ -75,7 +76,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   * **`Ready`:** `setup-adapter` (`AMO-19`), `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`)
   * **`Planned`:** `mme-manager` (`AMO-25`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `2` Ready):**
-  1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`, `AMO-20`)**) → runs `pytest`, `check_connector.py`, `tools/run_benchmarks.py`, and Docker sandbox smoke tests
+  1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`, `AMO-20`, `AMO-29`)**) → runs `pytest`, `check_connector.py`, `tools/run_benchmarks.py`, `tools/eval_harness.py`, and Docker sandbox smoke tests
   2. Portfolio Docs Auto-Sync (`.github/workflows/sync-portfolio-docs.yml` — **`Ready` (`AMO-28`)**) → refreshes `nikhilchakravarthy.me/amohc` on `docs/**` or `CHANGELOG.md` merge to `main`
 
 ---
