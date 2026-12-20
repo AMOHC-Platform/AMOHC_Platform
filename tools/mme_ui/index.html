@@ -12,11 +12,18 @@
       <div class="logo-dot"></div>
       <div>
         <h1>AMOHC Migration Management Environment</h1>
-        <p class="subtitle">Localhost-only (`127.0.0.1`) Kanban &bull; Zero Cloud / LLM Calls</p>
+        <p class="subtitle">Localhost-only (<code>127.0.0.1</code>) Jira-style Kanban &bull; Zero Cloud / LLM Calls</p>
       </div>
     </div>
 
     <div class="header-actions">
+      <input
+        id="searchInput"
+        class="search-input"
+        type="search"
+        placeholder="Filter tickets by ID, routine, or role..."
+        aria-label="Filter tickets"
+      />
       <label class="project-picker" for="projectSelect">
         <span>Project:</span>
         <select id="projectSelect"></select>
@@ -35,14 +42,6 @@
     <section class="board-section" aria-label="Kanban Board">
       <div id="kanbanColumns" class="kanban-grid"></div>
     </section>
-
-    <aside id="contextDrawer" class="drawer" aria-label="Legacy Context and Ticket Review">
-      <div id="drawerEmpty" class="drawer-empty">
-        <h2>Select a Ticket</h2>
-        <p>Click any ticket card to inspect extracted legacy equations, line citations, open questions, and human approval controls.</p>
-      </div>
-      <div id="drawerContent" class="drawer-content hidden"></div>
-    </aside>
   </main>
 
   <section class="tool-requests-strip" aria-label="Requested Tools">
@@ -53,7 +52,11 @@
     <div id="toolRequestList" class="tool-request-list"></div>
   </section>
 
-  <dialog id="toolModal" class="modal">
+  <dialog id="ticketModal" class="modal modal-wide" aria-label="Ticket Details">
+    <div id="ticketModalCard" class="modal-card jira-modal-card"></div>
+  </dialog>
+
+  <dialog id="toolModal" class="modal" aria-label="Request Missing Tool">
     <form id="toolForm" class="modal-card">
       <div class="modal-header">
         <h2>Request a Missing AMOHC Tool</h2>
