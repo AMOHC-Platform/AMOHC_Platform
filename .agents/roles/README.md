@@ -1,6 +1,6 @@
 # AMOHC `.agents/` Architecture
 
-AI coding editors (Antigravity, Claude Code) automatically look inside `.agents/` (and `AGENTS.md`). We keep each concern in its own folder so nothing overlaps:
+AI coding editors automatically discover instructions here (Google Antigravity reads `AGENTS.md` and `.agents/` directly; Claude Code reads `CLAUDE.md`, which points to `AGENTS.md` and `.agents/`). We keep each concern in its own folder so nothing overlaps:
 
 * **`.agents/rules/`** — **Always-on laws** (alongside `AGENTS.md`) that every agent obeys on every task.
 * **`.agents/workflows/`** — **End-to-end sequences** (Step 1 → Step 7) showing which role runs when and where human approval gates sit.

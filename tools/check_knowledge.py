@@ -63,7 +63,7 @@ def validate_knowledge(knowledge_path: Path) -> list[str]:
         return [f"Knowledge path is not a file: {knowledge_path}"]
 
     try:
-        data = json.loads(knowledge_path.read_text(encoding="utf-8"))
+        data = json.loads(knowledge_path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         return [f"Could not parse JSON in {knowledge_path}: {exc}"]
 
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     errors = validate_knowledge(knowledge_path)
 
     if not errors:
-        data = json.loads(knowledge_path.read_text(encoding="utf-8"))
+        data = json.loads(knowledge_path.read_text(encoding="utf-8-sig"))
         print(
             f"PASS: Knowledge Base is valid "
             f"({data['project']}: {len(data['routines'])} routine(s) confirmed)."

@@ -20,7 +20,7 @@ Before running verification, confirm none of these protected assets were modifie
    python tools/check_connector.py <path/to/connector.yaml>
    ```
 2. If `execution.modern_build_cmd` is non-empty, build the modern target inside `execution.working_dir`.
-3. Run the AMOHC verifier (add `--sandbox` when running inside the isolated Docker/Podman container or WSL 2 Linux bridge):
+3. Run the AMOHC verifier (always add `--sandbox` on Windows or when host compilers/OS security policies differ from the target runtime):
    ```bash
    python tools/verify.py <path/to/connector.yaml>
    # Or inside sandbox:
