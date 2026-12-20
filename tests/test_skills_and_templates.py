@@ -120,3 +120,16 @@ def test_roles_and_workflows_folders_are_separated() -> None:
         assert "heat1d" not in text.lower() and "nscouette" not in text.lower()
         for phrase in required_phrases:
             assert phrase in text
+
+
+def test_claude_md_bridges_to_agents_without_hardcoding() -> None:
+    """CLAUDE.md must point Claude Code cleanly to AGENTS.md and .agents/ without project hardcoding."""
+    claude_md = REPO_ROOT / "CLAUDE.md"
+    assert claude_md.is_file()
+    content = claude_md.read_text(encoding="utf-8")
+    assert "@AGENTS.md" in content
+    assert "@.agents/rules/git-amo-conventions.md" in content
+    assert ".agents/skills/" in content
+    assert "--sandbox" in content
+    lowered = content.lower()
+    assert "heat1d" not in lowered and "nscouette" not in lowered
