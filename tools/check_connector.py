@@ -121,6 +121,14 @@ def validate_connector(
                         f"`execution.env.{env_key}` must be a string or number."
                     )
 
+    if "submit_cmd" in execution and execution["submit_cmd"] is not None:
+        if not isinstance(execution["submit_cmd"], str):
+            errors.append("`execution.submit_cmd` must be a string.")
+
+    if "extractor_cmd" in verification and verification["extractor_cmd"] is not None:
+        if not isinstance(verification["extractor_cmd"], str):
+            errors.append("`verification.extractor_cmd` must be a string.")
+
     if _is_non_empty_str(project.get("legacy_path")):
         legacy_path = _resolve_path(project["legacy_path"].strip(), root)
         if not legacy_path.exists():
@@ -176,6 +184,9 @@ def validate_connector(
                         f"`{prefix}.golden_path` file not found: {entry_golden}. "
                         "Run the legacy code first and save its baseline output."
                     )
+            if "extractor_cmd" in entry and entry["extractor_cmd"] is not None:
+                if not isinstance(entry["extractor_cmd"], str):
+                    errors.append(f"`{prefix}.extractor_cmd` must be a string.")
             for tol_key in ("atol", "rtol"):
                 if tol_key in entry and entry[tol_key] is not None:
                     tol_val = entry[tol_key]

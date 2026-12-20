@@ -384,3 +384,148 @@ def test_multifile_per_file_tolerance_fails(tmp_path: Path) -> None:
     result = verify_connector(connector, base_dir=tmp_path)
     assert result.passed is False
     assert "torque" in result.message
+
+
+def test_adapter_extractor_cmd_hook_passes_and_rejects_nan_or_bad_numbers(tmp_path: Path) -> None:
+    """Adapter-local extractor_cmd converts custom binary outputs cleanly and still catches NaN/mismatch."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+    golden_file = tmp_path / "golden_output.txt"
+    golden_file.write_text("p0=1.250000 p1=2.500000\n", encoding="utf-8")
+
+    extractor_dir = tmp_path / "connectors" / "demo_bin" / "tools"
+    extractor_dir.mkdir(parents=True)
+    extractor_script = extractor_dir / "extract_probe.py"
+    extractor_script.write_text(
+        "\n".join(
+            [
+                "import struct, sys",
+                "from pathlib import Path",
+                "a, b = struct.unpack('<dd', Path(sys.argv[1]).read_bytes())",
+                "print(f'p0={a:.6f} p1={b:.6f}')",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    modern_script = tmp_path / "write_probe.py"
+    modern_script.write_text(
+        "import struct\nfrom pathlib import Path\n"
+        "Path('probe.bin').write_bytes(struct.pack('<dd', 1.25, 2.50))\n",
+        encoding="utf-8",
+    )
+
+    connector = tmp_path / "connector.yaml"
+    cfg = {
+        "project": {"name": "demo_bin"},
+        "execution": {
+            "working_dir": str(work_dir),
+            "modern_run_cmd": f'"{sys.executable}" "{modern_script}"',
+            "timeout_seconds": 10,
+        },
+        "verification": {
+            "golden_output_path": str(golden_file),
+            "actual_output_path": "probe.bin",
+            "extractor_cmd": f'"{sys.executable}" "{extractor_script}" "{{actual_path}}"',
+            "atol": 1.0e-6,
+            "rtol": 1.0e-6,
+            "benchmark_runs": 1,
+        },
+    }
+    connector.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+    pass_res = verify_connector(connector, base_dir=tmp_path)
+    assert pass_res.passed is True
+    assert pass_res.max_diff == 0.0
+
+    # Planted NaN inside binary probe must still FAIL
+    modern_script.write_text(
+        "import struct\nfrom pathlib import Path\n"
+        "Path('probe.bin').write_bytes(struct.pack('<dd', 1.25, float('nan')))\n",
+        encoding="utf-8",
+    )
+    nan_res = verify_connector(connector, base_dir=tmp_path)
+    assert nan_res.passed is False
+    assert "non-finite" in nan_res.message.lower()
+
+    # Planted numeric drift inside binary probe must still FAIL
+    modern_script.write_text(
+        "import struct\nfrom pathlib import Path\n"
+        "Path('probe.bin').write_bytes(struct.pack('<dd', 1.25, 9.99))\n",
+        encoding="utf-8",
+    )
+    bad_res = verify_connector(connector, base_dir=tmp_path)
+    assert bad_res.passed is False
+    assert "mismatch" in bad_res.message.lower()
+
+
+def test_submit_cmd_wrapper_and_multifile_extractor_cmd(tmp_path: Path) -> None:
+    """execution.submit_cmd wraps modern_run_cmd and per-output extractor_cmd verifies multiple files."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+    golden_dir = tmp_path / "golden"
+    golden_dir.mkdir(parents=True)
+    (golden_dir / "a.txt").write_text("10.0\n", encoding="utf-8")
+    (golden_dir / "b.txt").write_text("20.0\n", encoding="utf-8")
+
+    wrapper = tmp_path / "submit_wrapper.py"
+    wrapper.write_text(
+        "import os, subprocess, sys\nfrom pathlib import Path\n"
+        "Path('submitted.flag').write_text(os.environ.get('AMOHC_RUN_CMD', ''), encoding='utf-8')\n"
+        "sys.exit(subprocess.call(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+    modern = tmp_path / "run_sim.py"
+    modern.write_text(
+        "from pathlib import Path\n"
+        "Path('a.raw').write_text('RAW:10.0\\n', encoding='utf-8')\n"
+        "Path('b.raw').write_text('RAW:20.0\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    ext = tmp_path / "strip_prefix.py"
+    ext.write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "print(Path(sys.argv[1]).read_text(encoding='utf-8').split(':', 1)[1].strip())\n",
+        encoding="utf-8",
+    )
+
+    connector = tmp_path / "connector.yaml"
+    connector.write_text(
+        yaml.safe_dump(
+            {
+                "project": {"name": "hooks_demo"},
+                "execution": {
+                    "working_dir": str(work_dir),
+                    "modern_run_cmd": f'"{sys.executable}" "{modern}"',
+                    "submit_cmd": f'"{sys.executable}" "{wrapper}" {{cmd}}',
+                    "timeout_seconds": 10,
+                },
+                "verification": {
+                    "outputs": [
+                        {
+                            "name": "field_a",
+                            "golden_path": str(golden_dir / "a.txt"),
+                            "actual_path": "a.raw",
+                            "extractor_cmd": f'"{sys.executable}" "{ext}" "{{actual_path}}"',
+                        },
+                        {
+                            "name": "field_b",
+                            "golden_path": str(golden_dir / "b.txt"),
+                            "actual_path": "b.raw",
+                            "extractor_cmd": f'"{sys.executable}" "{ext}" "{{actual_path}}"',
+                        },
+                    ],
+                    "atol": 1.0e-6,
+                    "rtol": 1.0e-6,
+                    "benchmark_runs": 1,
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is True
+    assert (work_dir / "submitted.flag").is_file()

@@ -35,11 +35,13 @@ def test_connector_template_parses() -> None:
         "legacy_run_cmd",
         "modern_build_cmd",
         "modern_run_cmd",
+        "submit_cmd",
         "timeout_seconds",
     }.issubset(data["execution"].keys())
     assert {
         "golden_output_path",
         "actual_output_path",
+        "extractor_cmd",
         "atol",
         "rtol",
         "benchmark_runs",

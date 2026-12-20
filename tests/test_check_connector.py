@@ -193,3 +193,43 @@ def test_invalid_multifile_outputs_and_env_fail(tmp_path: Path) -> None:
     assert any("verification.outputs[0].name" in err for err in errors)
     assert any("verification.outputs[0].golden_path" in err for err in errors)
     assert any("verification.outputs[0].atol" in err for err in errors)
+
+
+def test_adapter_tool_hooks_validation(tmp_path: Path) -> None:
+    """Valid string submit_cmd/extractor_cmd pass while non-string hook values fail clearly."""
+    g1 = tmp_path / "tests" / "golden.txt"
+    g1.parent.mkdir(parents=True, exist_ok=True)
+    g1.write_text("1.0\n", encoding="utf-8")
+
+    ok_cfg = _write_valid_connector(
+        tmp_path,
+        overrides={
+            "execution": {"submit_cmd": "sbatch --wait job.sbatch"},
+            "verification": {"extractor_cmd": "python extract.py {actual_path}"},
+        },
+    )
+    assert validate_connector(ok_cfg, base_dir=tmp_path) == []
+
+    bad_root = tmp_path / "bad_hooks"
+    bad_root.mkdir()
+    bad_cfg = _write_valid_connector(
+        bad_root,
+        overrides={
+            "execution": {"submit_cmd": ["not", "a", "string"]},
+            "verification": {
+                "extractor_cmd": 123,
+                "outputs": [
+                    {
+                        "name": "probe",
+                        "golden_path": str(g1),
+                        "actual_path": "probe.bin",
+                        "extractor_cmd": False,
+                    }
+                ],
+            },
+        },
+    )
+    bad_errors = validate_connector(bad_cfg, base_dir=bad_root)
+    assert any("execution.submit_cmd" in err for err in bad_errors)
+    assert any("verification.extractor_cmd" in err for err in bad_errors)
+    assert any("verification.outputs[0].extractor_cmd" in err for err in bad_errors)
