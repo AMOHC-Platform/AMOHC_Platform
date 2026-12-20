@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import re
 import statistics
 import subprocess
@@ -39,6 +40,17 @@ class CommandResult:
     stderr: str
     elapsed_seconds: float
     sandbox_backend: str | None = None
+
+
+@dataclass(frozen=True)
+class OutputSpec:
+    """Resolved specification for one golden-vs-actual output comparison."""
+
+    name: str
+    golden_path: Path
+    actual_spec: str
+    atol: float
+    rtol: float
 
 
 @dataclass(frozen=True)
@@ -84,6 +96,7 @@ def _run_shell_command(
     workspace_root: Path | None = None,
     sandbox_backend: str | None = None,
     legacy_path: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> tuple[CommandResult | None, str | None]:
     """Execute a shell command locally or inside the configured sandbox backend."""
     if sandbox_backend is not None:
@@ -95,6 +108,7 @@ def _run_shell_command(
                 backend=sandbox_backend,
                 timeout_seconds=timeout_seconds,
                 legacy_path=legacy_path,
+                env=env,
             )
         except (RuntimeError, ValueError) as exc:
             return None, f"FAIL: {exc}"
@@ -112,6 +126,7 @@ def _run_shell_command(
             sandbox_backend=sb_res.backend,
         ), None
 
+    run_env = {**os.environ, **env} if env else None
     start = time.perf_counter()
     try:
         completed = subprocess.run(
@@ -121,6 +136,7 @@ def _run_shell_command(
             capture_output=True,
             text=True,
             timeout=timeout_seconds,
+            env=run_env,
         )
     except subprocess.TimeoutExpired:
         return None, f"FAIL: {label} timed out after {timeout_seconds:g}s"
@@ -238,6 +254,7 @@ def _benchmark_command(
     workspace_root: Path | None = None,
     sandbox_backend: str | None = None,
     legacy_path: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> tuple[float | None, str | None, str | None]:
     """Measure average execution time over the requested number of runs."""
     timings: list[float] = []
@@ -256,6 +273,7 @@ def _benchmark_command(
             workspace_root=workspace_root,
             sandbox_backend=sandbox_backend,
             legacy_path=legacy_path,
+            env=env,
         )
         if err is not None:
             return None, None, err
@@ -282,6 +300,99 @@ def _parse_tolerances(verification: dict[str, Any]) -> tuple[float | None, float
         return None, None, "FAIL: verification.rtol must be a non-negative finite number"
 
     return float(raw_atol), float(raw_rtol), None
+
+
+def _parse_env(execution: dict[str, Any]) -> tuple[dict[str, str] | None, str | None]:
+    """Parse optional execution.env mapping into string key/value pairs."""
+    if "env" not in execution or execution["env"] is None:
+        return None, None
+    raw_env = execution["env"]
+    if not isinstance(raw_env, dict):
+        return None, "FAIL: execution.env must be a mapping of variable names to values"
+
+    parsed: dict[str, str] = {}
+    for key, val in raw_env.items():
+        if not isinstance(key, str) or not key.strip():
+            return None, "FAIL: execution.env keys must be non-empty strings"
+        if isinstance(val, bool) or not isinstance(val, (str, int, float)):
+            return None, f"FAIL: execution.env.{key} must be a string or number"
+        parsed[key.strip()] = str(val)
+    return parsed, None
+
+
+def _resolve_output_specs(
+    verification: dict[str, Any],
+    root: Path,
+    working_dir: Path,
+    default_atol: float,
+    default_rtol: float,
+) -> tuple[list[OutputSpec] | None, str | None]:
+    """Resolve either multi-file verification.outputs or single-file golden/actual paths."""
+    raw_outputs = verification.get("outputs")
+    if raw_outputs is not None and not isinstance(raw_outputs, list):
+        return None, "FAIL: verification.outputs must be a list"
+
+    if isinstance(raw_outputs, list) and len(raw_outputs) > 0:
+        specs: list[OutputSpec] = []
+        for idx, entry in enumerate(raw_outputs):
+            if not isinstance(entry, dict):
+                return None, f"FAIL: verification.outputs[{idx}] must be a mapping"
+            name = str(entry.get("name", f"output_{idx}")).strip() or f"output_{idx}"
+            golden_raw = str(entry.get("golden_path", "")).strip()
+            actual_spec = str(entry.get("actual_path", "")).strip()
+            if not golden_raw:
+                return None, f"FAIL: verification.outputs[{idx}].golden_path is empty"
+            if not actual_spec:
+                return None, f"FAIL: verification.outputs[{idx}].actual_path is empty"
+
+            golden_root = _resolve_path(golden_raw, root)
+            golden_work = _resolve_path(golden_raw, working_dir)
+            golden_path = golden_root if golden_root.is_file() else golden_work
+            if not golden_path.is_file():
+                return None, f"FAIL: Golden output file not found for '{name}': {golden_root}"
+
+            raw_atol = entry.get("atol", default_atol)
+            raw_rtol = entry.get("rtol", default_rtol)
+            if raw_atol is None:
+                raw_atol = default_atol
+            if raw_rtol is None:
+                raw_rtol = default_rtol
+            if not _is_valid_number(raw_atol) or float(raw_atol) < 0:
+                return None, f"FAIL: verification.outputs[{idx}].atol must be a non-negative finite number"
+            if not _is_valid_number(raw_rtol) or float(raw_rtol) < 0:
+                return None, f"FAIL: verification.outputs[{idx}].rtol must be a non-negative finite number"
+
+            specs.append(
+                OutputSpec(
+                    name=name,
+                    golden_path=golden_path,
+                    actual_spec=actual_spec,
+                    atol=float(raw_atol),
+                    rtol=float(raw_rtol),
+                )
+            )
+        return specs, None
+
+    golden_path_raw = str(verification.get("golden_output_path", "")).strip()
+    actual_output_spec = str(verification.get("actual_output_path", "stdout")).strip() or "stdout"
+    if not golden_path_raw:
+        return None, "FAIL: verification.golden_output_path is empty in connector.yaml"
+
+    golden_root = _resolve_path(golden_path_raw, root)
+    golden_work = _resolve_path(golden_path_raw, working_dir)
+    golden_path = golden_root if golden_root.is_file() else golden_work
+    if not golden_path.is_file():
+        return None, f"FAIL: Golden output file not found: {golden_root}"
+
+    return [
+        OutputSpec(
+            name="primary",
+            golden_path=golden_path,
+            actual_spec=actual_output_spec,
+            atol=default_atol,
+            rtol=default_rtol,
+        )
+    ], None
 
 
 def _resolve_sandbox_option(cli_backend: str | None, execution: dict[str, Any]) -> str | None:
@@ -326,23 +437,17 @@ def verify_connector(
     modern_build_cmd = str(execution.get("modern_build_cmd", "")).strip()
     legacy_build_cmd = str(execution.get("legacy_build_cmd", "")).strip()
     working_dir_raw = str(execution.get("working_dir", ".")).strip() or "."
-    golden_path_raw = str(verification.get("golden_output_path", "")).strip()
-    actual_output_spec = str(verification.get("actual_output_path", "stdout")).strip() or "stdout"
 
     if not modern_cmd:
         return VerificationResult(False, "FAIL: execution.modern_run_cmd is empty in connector.yaml")
-    if not golden_path_raw:
-        return VerificationResult(False, "FAIL: verification.golden_output_path is empty in connector.yaml")
 
     working_dir = _resolve_path(working_dir_raw, root)
     if not working_dir.is_dir():
         return VerificationResult(False, f"FAIL: execution.working_dir does not exist: {working_dir}")
 
-    golden_root = _resolve_path(golden_path_raw, root)
-    golden_work = _resolve_path(golden_path_raw, working_dir)
-    golden_path = golden_root if golden_root.is_file() else golden_work
-    if not golden_path.is_file():
-        return VerificationResult(False, f"FAIL: Golden output file not found: {golden_root}")
+    env_vars, env_err = _parse_env(execution)
+    if env_err is not None:
+        return VerificationResult(False, env_err)
 
     legacy_path: Path | None = None
     legacy_path_raw = str(project.get("legacy_path", "")).strip()
@@ -363,6 +468,11 @@ def verify_connector(
         return VerificationResult(False, tol_err)
     assert atol is not None and rtol is not None
 
+    output_specs, spec_err = _resolve_output_specs(verification, root, working_dir, atol, rtol)
+    if spec_err is not None:
+        return VerificationResult(False, spec_err)
+    assert output_specs is not None
+
     benchmark_runs = verification.get("benchmark_runs", 1)
     if isinstance(benchmark_runs, bool) or not isinstance(benchmark_runs, int) or benchmark_runs < 1:
         return VerificationResult(False, "FAIL: verification.benchmark_runs must be an integer >= 1")
@@ -376,6 +486,7 @@ def verify_connector(
             workspace_root=root,
             sandbox_backend=effective_sandbox,
             legacy_path=legacy_path,
+            env=env_vars,
         )
         if build_err is not None:
             return VerificationResult(False, build_err)
@@ -388,21 +499,45 @@ def verify_connector(
         workspace_root=root,
         sandbox_backend=effective_sandbox,
         legacy_path=legacy_path,
+        env=env_vars,
     )
     if run_err is not None:
         return VerificationResult(False, run_err)
     assert first_run is not None
     used_backend = first_run.sandbox_backend
 
-    actual_text, read_err = _read_actual_output(actual_output_spec, first_run.stdout, root, working_dir)
-    if read_err is not None:
-        return VerificationResult(False, read_err)
-    assert actual_text is not None
+    max_diff: float | None = None
+    per_file_lines: list[str] = []
+    single_msg = ""
+    for spec in output_specs:
+        actual_text, read_err = _read_actual_output(spec.actual_spec, first_run.stdout, root, working_dir)
+        if read_err is not None:
+            err_msg = f"{read_err} (output={spec.name})" if len(output_specs) > 1 else read_err
+            return VerificationResult(False, err_msg, max_diff=max_diff)
+        assert actual_text is not None
 
-    expected_text = golden_path.read_text(encoding="utf-8")
-    passed, msg, max_diff = _compare_outputs(expected_text, actual_text, atol, rtol)
-    if not passed:
-        return VerificationResult(False, msg, max_diff=max_diff)
+        expected_text = spec.golden_path.read_text(encoding="utf-8")
+        passed, file_msg, file_max_diff = _compare_outputs(expected_text, actual_text, spec.atol, spec.rtol)
+        if file_max_diff is not None:
+            max_diff = file_max_diff if max_diff is None else max(max_diff, file_max_diff)
+        if not passed:
+            fail_msg = f"{file_msg} (output={spec.name})" if len(output_specs) > 1 else file_msg
+            return VerificationResult(False, fail_msg, max_diff=max_diff)
+
+        single_msg = file_msg
+        diff_display = f"{file_max_diff:.3e}" if file_max_diff is not None else "0.000e+00"
+        per_file_lines.append(
+            f"  - {spec.name}: max_diff={diff_display} (atol={spec.atol:g}, rtol={spec.rtol:g})"
+        )
+
+    if len(output_specs) == 1:
+        msg = single_msg
+    else:
+        overall_display = f"{max_diff:.3e}" if max_diff is not None else "0.000e+00"
+        msg = (
+            f"PASS: All {len(output_specs)} outputs matched within tolerance (max_diff={overall_display}).\n"
+            + "\n".join(per_file_lines)
+        )
 
     modern_avg, bench_backend, bench_err = _benchmark_command(
         modern_cmd,
@@ -414,6 +549,7 @@ def verify_connector(
         workspace_root=root,
         sandbox_backend=effective_sandbox,
         legacy_path=legacy_path,
+        env=env_vars,
     )
     if bench_err is not None:
         return VerificationResult(False, bench_err, max_diff=max_diff)
@@ -432,6 +568,7 @@ def verify_connector(
                 workspace_root=root,
                 sandbox_backend=effective_sandbox,
                 legacy_path=legacy_path,
+                env=env_vars,
             )
             if leg_build_err is not None:
                 return VerificationResult(False, leg_build_err, max_diff=max_diff)
@@ -445,6 +582,7 @@ def verify_connector(
             workspace_root=root,
             sandbox_backend=effective_sandbox,
             legacy_path=legacy_path,
+            env=env_vars,
         )
         if leg_err is not None:
             return VerificationResult(False, leg_err, max_diff=max_diff)

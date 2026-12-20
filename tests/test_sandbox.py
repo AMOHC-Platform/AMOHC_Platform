@@ -200,3 +200,23 @@ def test_live_wsl_bridge_command_if_available() -> None:
     assert res.returncode == 0
     assert res.backend == "wsl"
     assert "wsl_bridge_ok" in res.stdout
+
+
+def test_sandbox_commands_forward_env(tmp_path: Path) -> None:
+    """Container and WSL commands must forward execution.env variables cleanly."""
+    container_cmd = sandbox_run.build_container_command(
+        "docker",
+        "./app",
+        workspace_root=tmp_path,
+        working_dir=tmp_path,
+        env={"OMP_NUM_THREADS": "4"},
+    )
+    assert "OMP_NUM_THREADS=4" in container_cmd
+
+    wsl_cmd = sandbox_run.build_wsl_command(
+        "./app",
+        tmp_path,
+        env={"OMP_NUM_THREADS": "4"},
+    )
+    assert wsl_cmd[:3] == ["wsl", "-e", "bash"]
+    assert "export OMP_NUM_THREADS=4 && ./app" in wsl_cmd[-1]

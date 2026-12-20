@@ -13,17 +13,25 @@ project:
 
 execution:
   working_dir: "."         # Working directory where build and run commands execute
-  legacy_build_cmd: ""     # Command to compile legacy code (leave blank if interpreted)
-  legacy_run_cmd: ""       # Command that runs original legacy code and produces baseline output
+  legacy_build_cmd: ""     # Command to compile legacy code (e.g., "make", leave blank if interpreted)
+  legacy_run_cmd: ""       # Command that runs original legacy code (e.g., "mpirun -np 2 ./app")
   modern_build_cmd: ""     # Command to compile modern code (leave blank for interpreted like Python)
   modern_run_cmd: ""       # Command that runs converted modern code to verify outputs
+  env: {}                  # Optional env vars passed to build/run commands (e.g., OMP_NUM_THREADS: "2")
+  slurm_script: ""         # Optional path to Slurm batch script if run on a cluster
   timeout_seconds: 30      # Max seconds allowed per run before hanging processes fail
 
 verification:
-  golden_output_path: ""   # Path to trusted baseline output saved from the untouched legacy code
+  golden_output_path: ""   # Path to trusted baseline output (used when verification.outputs is empty)
   actual_output_path: "stdout" # "stdout" if modern_run_cmd prints results, or path to output file
-  atol: 1.0e-6             # Absolute tolerance: allowed raw difference |new - old| (human-approved)
-  rtol: 1.0e-6             # Relative tolerance: allowed fractional difference |new - old| / |old| (human-approved)
+  outputs: []              # Optional list of multi-file outputs (replaces single-file fields above when non-empty):
+                           # - name: "primary"
+                           #   golden_path: "tests/golden/out1.txt"
+                           #   actual_path: "out1.txt"
+                           #   atol: 1.0e-6
+                           #   rtol: 1.0e-6
+  atol: 1.0e-6             # Default absolute tolerance: allowed raw difference |new - old| (human-approved)
+  rtol: 1.0e-6             # Default relative tolerance: allowed fractional difference |new - old| / |old| (human-approved)
   benchmark_runs: 3        # Number of runs averaged to compare legacy vs. modern runtime speed
 
 notes: ""                  # Optional: project-specific context (keep here, never in AGENTS.md or skills)
