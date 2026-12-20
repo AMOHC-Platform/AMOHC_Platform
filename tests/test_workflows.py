@@ -28,6 +28,7 @@ def test_ci_workflow_is_valid_yaml_with_verify_job() -> None:
     step_runs = "\n".join(str(step.get("run", "")) for step in verify_job.get("steps", []))
     assert "pytest" in step_runs
     assert "tools/run_benchmarks.py" in step_runs
+    assert "tools/eval_harness.py" in step_runs
     assert "tools/sandbox_run.py" in step_runs
 
 
