@@ -36,6 +36,6 @@ Instead of asking an AI model to rewrite a multi-file solver in one shot (which 
 | **Adapter Setup** (`docs/adapter-setup.md`) | How to configure and validate `connectors/<project>/connector.yaml` and `progress.md` |
 | **Workflow** (`docs/workflow.md`) | The 7-step modernization flow, `.agents/` layers (`rules`, `workflows`, `roles`, `skills`), and MME gates |
 | **Verification** (`docs/verification.md`) | `atol`/`rtol` math checks, `NaN`/`Inf` guards, speed benchmarking, Docker/WSL sandboxes, and CI locks |
-| **MCP Tools** (`docs/mcp-tools.md`) | Read-only online (`mcp.nikhilchakravarthy.me`) and offline (`stdio`) MCP server design & tool reference |
+| **MCP Tools** (`docs/mcp-tools.md`) | Read-only online (`amohcmcp.vercel.app`) and offline (`stdio`) MCP server design & tool reference |
 | **Architecture** (`docs/architecture.md`) | Local vs. online boundaries, MME Kanban app, extensible tool harness, and self-evolving central brain |
 | **Changelog** (`CHANGELOG.md`) | Versioned release history starting with `v0.1.0` |

@@ -5,5 +5,5 @@ from __future__ import annotations
 FRAMEWORK_VERSION = "0.1.0"
 SCHEMA_VERSION = "1.0"
 KB_VERSION = "1.0"
-DEFAULT_MCP_URL = "https://mcp.nikhilchakravarthy.me"
+DEFAULT_MCP_URL = "https://amohcmcp.vercel.app"
 SERVER_NAME = "amohc-mcp"

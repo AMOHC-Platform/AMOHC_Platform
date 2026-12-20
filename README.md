@@ -13,7 +13,7 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 3. **Human Gate & Missing-Tool Auto-PR (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**. If a needed tool doesn't exist in AMOHC yet (e.g., HDF5 or Slurm helper), the engineer can approve adding it right through the MME app, which scaffolds it and **automatically opens a Pull Request** to contribute reusable tools back to AMOHC.
 4. **Manager + Specialist Agents (`Lab Machine`):** The **Manager** dispatches approved tickets to **Porter** (1 routine at a time), **Verifier** (`atol`/`rtol`, `NaN`/Crash/Timeout = `FAIL`, runtime speedup), and **Optimizer** (*only* after `PASS`), protected by planted-bug benchmarks and CI locks.
 5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
-6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`mcp.nikhilchakravarthy.me` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`amohcmcp.vercel.app` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
 
 ## Documentation (`v0.1.0`)
 
@@ -59,7 +59,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 11. `tools/_template.py` + `tools/registry.yaml` — **`Ready` (`AMO-29`, `AMO-30`)** — Extensible plug-in tool SDK (`--connector`, `--json`, `--sandbox`, custom parser hooks, exit codes `0`/`1`/`2`, safety guards), `execution.submit_cmd` / `verification.extractor_cmd` hooks, and capability-tagged registry ([contributor guide](docs/contributing-tools.md)); lab-specific helpers stay in `connectors/<name>/tools/`.
 12. `tools/eval_harness.py` — **`Ready` (`AMO-29`)** — Automated agentic harness evaluator checking registry/disk sync, `.agents/` role & skill wiring, adapter-local tools, end-to-end multi-agent workflow replay, and red-team safety guardrails.
 13. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
-* **AMOHC MCP Server (`mcp_server/`)** — *Planned (`AMO-10`, `AMO-11`, `AMO-32`)* — Read-only online (`mcp.nikhilchakravarthy.me`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
+* **AMOHC MCP Server (`mcp_server/`)** — **`Ready` (`AMO-10`, `AMO-11`, `AMO-39`)** *(Lesson tools in `AMO-32`)* — Read-only online (`amohcmcp.vercel.app`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, and planned `search_lessons` / `get_lesson`.
 
 ---
 

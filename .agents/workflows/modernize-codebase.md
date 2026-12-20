@@ -28,4 +28,4 @@ After `Verifier` confirms `PASS` (and if ported files became scattered across fl
 ## After a Run (Self-Evolving Loop — Planned in `AMO-31` & `AMO-32`)
 1. Distill any real failure → fix → `PASS` into a sanitized **Lesson Card** (zero lab code or paths).
 2. Engineer reviews privacy and opens a PR into `knowledge_base/lessons/`.
-3. Merged lessons are served read-only via the AMOHC MCP Server (`mcp.nikhilchakravarthy.me` / offline `stdio`).
+3. Merged lessons are served read-only via the AMOHC MCP Server (`amohcmcp.vercel.app` / offline `stdio`).

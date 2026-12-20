@@ -22,6 +22,10 @@ from mcp_server.protocol import handle_jsonrpc_request  # noqa: E402
 
 def test_read_only_tools_return_reviewed_repo_content(monkeypatch) -> None:
     """All 9 read-only MCP tools should return reviewed repo assets and respect AMOHC_MCP_URL."""
+    monkeypatch.delenv("AMOHC_MCP_URL", raising=False)
+    default_ver = content.get_version()
+    assert default_ver["mcp_url"] == "https://amohcmcp.vercel.app"
+
     monkeypatch.setenv("AMOHC_MCP_URL", "https://internal-hpc.example.org/mcp")
     ver = content.get_version()
     assert ver["read_only"] is True
