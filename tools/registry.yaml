@@ -1,15 +1,19 @@
 # AMOHC Core Tool Registry
-# Lists every script under tools/ so AI coding tools and contributors discover existing tools
-# without reimplementing functionality or bypassing safety/verification gates.
+# Canonical discovery index for all scripts under tools/ so AI agents and contributors
+# discover existing capabilities, roles, safety flags, and CLI contracts without guessing.
 
 version: 1
 
 contract:
+  schema_version: "1.0"
   template: "tools/_template.py"
   contributor_guide: "docs/contributing-tools.md"
+  adapter_tools_dir_pattern: "connectors/<project>/tools/"
   standard_flags:
     - "--connector <path/to/connector.yaml>"
     - "--json"
+    - "--timeout <seconds>"
+    - "--sandbox"
   standard_exit_codes:
     0: "PASS / OK"
     1: "FAIL / verification, schema, or safety check failed"
@@ -18,22 +22,44 @@ contract:
 tools:
   - name: _template
     script: tools/_template.py
+    scope: template
     role: contributor
-    purpose: "Starter contract template enforcing --connector, --json, exit codes 0/1/2, read-only legacy guards, timeouts, and NaN/Inf rejection."
-    cli: "python tools/_template.py --connector <connector.yaml> [--input <file>] [--output <file>] [--timeout 30] [--json]"
+    contract_compliant: true
+    supports_sandbox: true
+    capabilities:
+      - sdk
+      - contract
+      - safety-guards
+      - json-output
+    purpose: "Starter contract template and SDK enforcing --connector, --json, exit codes 0/1/2, read-only legacy guards, workspace write boundaries, timeouts, sandbox routing, and NaN/Inf rejection."
+    cli: "python tools/_template.py --connector <connector.yaml> [--input <file>] [--output <file>] [--timeout 30] [--sandbox] [--json]"
     inputs:
       - "connector.yaml"
       - "optional input/output paths"
     outputs:
-      - "PASS/FAIL/USAGE_ERROR status line or structured JSON"
+      - "PASS/FAIL/USAGE_ERROR status line or versioned JSON"
     exit_codes:
       0: "PASS"
-      1: "FAIL (validation error, non-finite number, legacy write violation, or timeout)"
+      1: "FAIL (validation error, non-finite number, legacy/workspace write violation, or timeout)"
       2: "Usage error or missing dependency"
 
   - name: setup_adapter
     script: tools/setup_adapter.py
+    scope: core
     role: setup
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - onboarding
+      - license-scan
+      - build-detection
+      - fortran
+      - c
+      - cpp
+      - cuda
+      - mpi
+      - openmp
+      - slurm
     purpose: "Scan a legacy codebase read-only for license, build system, compilers, and MPI/OpenMP/Slurm flags, then draft connector.yaml and progress.md."
     cli: "python tools/setup_adapter.py {scan <repo> [--json] | draft --repo <repo> --name <project> [--confirm-license]}"
     inputs:
@@ -49,8 +75,16 @@ tools:
 
   - name: check_connector
     script: tools/check_connector.py
+    scope: core
     role: all
-    purpose: "Pre-flight validator confirming connector.yaml paths, confirmed license/AI flags, tolerances, outputs, and benchmark_runs."
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - validation
+      - preflight
+      - tolerance-check
+      - license-check
+    purpose: "Pre-flight validator confirming connector.yaml paths, confirmed license/AI flags, tolerances, multi-file outputs, env vars, and benchmark_runs."
     cli: "python tools/check_connector.py <path/to/connector.yaml>"
     inputs:
       - "connector.yaml"
@@ -62,7 +96,18 @@ tools:
 
   - name: map_deps
     script: tools/map_deps.py
+    scope: core
     role: mapper
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - dependency-graph
+      - ast-scan
+      - bottom-up-order
+      - fortran
+      - c
+      - cpp
+      - cuda
     purpose: "Parse Fortran, C, C++, and CUDA files read-only into a dependency graph and bottom-up routine porting order."
     cli: "python tools/map_deps.py <legacy_target> [--format markdown|json] [--json-out <dep_graph.json>] [--md-out <summary.md>]"
     inputs:
@@ -77,7 +122,14 @@ tools:
 
   - name: check_knowledge
     script: tools/check_knowledge.py
+    scope: core
     role: extractor
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - validation
+      - knowledge-base
+      - hitl-gate
     purpose: "Block porting until knowledge.json includes valid routine line citations, zero unanswered open questions, and human_confirmed: true."
     cli: "python tools/check_knowledge.py <path/to/knowledge.json>"
     inputs:
@@ -90,7 +142,15 @@ tools:
 
   - name: mme_board
     script: tools/mme_board.py
+    scope: core
     role: manager
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - mme
+      - kanban
+      - hitl-gate
+      - orchestration
     purpose: "Generate per-project Kanban boards (board.json), guard existing/pending projects, check/poll human approvals, and transition ticket statuses."
     cli: "python tools/mme_board.py {generate|list-pending|validate|check-approved|wait-approved|approve|move} [options]"
     inputs:
@@ -105,7 +165,15 @@ tools:
 
   - name: mme_server
     script: tools/mme_server.py
+    scope: core
     role: manager
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - mme
+      - kanban
+      - web-ui
+      - hitl-gate
     purpose: "Serve AMOHC's local-only 127.0.0.1 MME Kanban web UI for viewing context, answering questions, approving tickets, and logging missing tools."
     cli: "python tools/mme_server.py <work_dir> [--host 127.0.0.1] [--port 8765] [--open]"
     inputs:
@@ -119,7 +187,14 @@ tools:
 
   - name: check_structure_equivalence
     script: tools/check_structure_equivalence.py
+    scope: core
     role: structurer
+    contract_compliant: false
+    supports_sandbox: false
+    capabilities:
+      - ast-equivalence
+      - structurer-guard
+      - anti-cheat
     purpose: "AST-based guard proving structure-only layout reorganizations leave Python function signatures, bodies, classes, and constants untouched."
     cli: "python tools/check_structure_equivalence.py --before <snapshot_dir> --after <restructured_dir>"
     inputs:
@@ -134,7 +209,16 @@ tools:
 
   - name: sandbox_run
     script: tools/sandbox_run.py
+    scope: core
     role: verifier
+    contract_compliant: false
+    supports_sandbox: true
+    capabilities:
+      - sandbox
+      - docker
+      - podman
+      - wsl
+      - isolation
     purpose: "Execute build and verification commands inside an isolated container (Docker/Podman: non-root, --network=none, :ro legacy_path) or Windows WSL 2 bridge."
     cli: "python tools/sandbox_run.py [--build-image] [--cmd <shell_cmd>] [--backend auto|docker|podman|wsl] [--workdir .] [--legacy-path <path>] [--timeout 30] [--require-container]"
     inputs:
@@ -149,7 +233,16 @@ tools:
 
   - name: verify
     script: tools/verify.py
+    scope: core
     role: verifier
+    contract_compliant: false
+    supports_sandbox: true
+    capabilities:
+      - verification
+      - tolerance-check
+      - nan-guard
+      - multi-file-outputs
+      - speed-benchmark
     purpose: "Build/run modern code against single or multi-file golden outputs within atol/rtol, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
     cli: "python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>"
     inputs:
@@ -164,7 +257,15 @@ tools:
 
   - name: run_benchmarks
     script: tools/run_benchmarks.py
+    scope: core
     role: verifier
+    contract_compliant: false
+    supports_sandbox: true
+    capabilities:
+      - benchmarks
+      - planted-bug-gate
+      - ci-gate
+      - json-output
     purpose: "Auto-discover all C/Fortran connectors and paired planted-bug fixtures, enforce 0 false passes, and guard CI against regressions."
     cli: "python tools/run_benchmarks.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] [--benchmark <name>] [--json]"
     inputs:
@@ -176,3 +277,27 @@ tools:
       0: "PASS (all clean benchmarks passed and all planted bugs caught with false_passes == 0)"
       1: "FAIL (clean regression, false pass, invalid fixture, or missing coverage)"
       2: "Invalid CLI usage"
+
+  - name: eval_harness
+    script: tools/eval_harness.py
+    scope: core
+    role: all
+    contract_compliant: true
+    supports_sandbox: false
+    capabilities:
+      - agentic-eval
+      - registry-audit
+      - workflow-replay
+      - safety-redteam
+      - adapter-tools-audit
+      - json-output
+    purpose: "Validate registry/role/skill/adapter-tool wiring and execute end-to-end multi-agent workflow replay and anti-cheat/safety evals."
+    cli: "python tools/eval_harness.py [--mode all|static|replay|safety] [--connector <connector.yaml>] [--timeout 60] [--json]"
+    inputs:
+      - "tools/registry.yaml, AGENTS.md, CLAUDE.md, .agents/, optional connector.yaml"
+    outputs:
+      - "PASS/FAIL/USAGE_ERROR agentic harness eval report or versioned JSON scorecard"
+    exit_codes:
+      0: "PASS (all static, replay, and red-team safety evals passed)"
+      1: "FAIL (wiring drift, replay failure, or safety bypass detected)"
+      2: "Usage error or missing dependency"

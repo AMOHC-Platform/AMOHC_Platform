@@ -28,18 +28,30 @@ def test_registry_yaml_registers_all_core_tools_accurately() -> None:
 
     contract = data.get("contract")
     assert isinstance(contract, dict)
+    assert contract.get("schema_version") == "1.0"
     assert contract.get("template") == "tools/_template.py"
     assert contract.get("contributor_guide") == "docs/contributing-tools.md"
     assert set(contract.get("standard_exit_codes", {}).keys()) >= {0, 1, 2}
 
     entries = data.get("tools")
-    assert isinstance(entries, list) and len(entries) >= 11
+    assert isinstance(entries, list) and len(entries) >= 12
 
     seen_names: set[str] = set()
     seen_scripts: set[str] = set()
     for entry in entries:
         assert isinstance(entry, dict)
-        for req_key in ("name", "script", "role", "purpose", "cli", "inputs", "outputs", "exit_codes"):
+        for req_key in (
+            "name",
+            "script",
+            "scope",
+            "role",
+            "capabilities",
+            "purpose",
+            "cli",
+            "inputs",
+            "outputs",
+            "exit_codes",
+        ):
             assert req_key in entry and entry[req_key], f"Missing `{req_key}` in registry entry: {entry}"
 
         name = str(entry["name"])
@@ -64,6 +76,7 @@ def test_registry_yaml_registers_all_core_tools_accurately() -> None:
     assert "tools/sandbox_run.py" in seen_scripts
     assert "tools/_template.py" in seen_scripts
     assert "tools/run_benchmarks.py" in seen_scripts
+    assert "tools/eval_harness.py" in seen_scripts
 
 
 def test_template_exit_code_0_and_json_via_cli(tmp_path: Path, capsys) -> None:
@@ -73,11 +86,26 @@ def test_template_exit_code_0_and_json_via_cli(tmp_path: Path, capsys) -> None:
     assert code == 0
 
     payload = json.loads(capsys.readouterr().out)
+    assert payload["schema_version"] == "1.0"
     assert payload["tool"] == "_template.py"
     assert payload["status"] == "PASS"
     assert payload["exit_code"] == 0
     assert payload["data"]["project"] == "heat1d_c"
     assert payload["data"]["legacy_read_only_enforced"] is True
+
+    # Extensible custom flag hook for future domain tools
+    custom_code = _template.execute_tool(
+        ["--connector", str(connector), "--dataset", "u_field", "--sandbox-backend", "wsl", "--json"],
+        configure_parser=lambda p: p.add_argument("--dataset", required=True),
+        action=lambda args, _cfg, _leg: (
+            "ok",
+            {"dataset": args.dataset, "sandbox": _template.resolve_sandbox_choice(args)},
+        ),
+        base_dir=REPO_ROOT,
+    )
+    assert custom_code == 0
+    custom_payload = json.loads(capsys.readouterr().out)
+    assert custom_payload["data"] == {"dataset": "u_field", "sandbox": "wsl"}
 
     golden = REPO_ROOT / "examples" / "heat1d_c" / "tests" / "golden_output.txt"
     proc = subprocess.run(
@@ -143,6 +171,15 @@ def test_template_exit_code_1_enforces_readonly_legacy_and_timeout(tmp_path: Pat
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "FAIL"
     assert "legacy_path" in payload["message"]
+
+    escape_out = tmp_path.parent / "escape_outside_workspace.txt"
+    escape_code = _template.execute_tool(
+        ["--connector", str(connector), "--json"],
+        action=lambda _args, _cfg, _leg: (_template.ensure_within_workspace(escape_out, tmp_path) or ("ok", {})),
+        base_dir=tmp_path,
+    )
+    assert escape_code == 1
+    assert "outside workspace" in json.loads(capsys.readouterr().out)["message"].lower()
 
     def slow_action(args, _config, _legacy_path):
         _template.run_command_with_timeout(
