@@ -350,3 +350,46 @@ def test_overwrite_protection_merge_and_pending_sibling_warning(tmp_path: Path, 
     assert main(["list-pending", "--work-root", str(work_root)]) == 0
     pending_out = capsys.readouterr().out
     assert "sample_solver" in pending_out and "second_solver" in pending_out
+
+
+def test_wait_approved_passes_on_approval_and_fails_on_timeout(tmp_path: Path, capsys) -> None:
+    """wait-approved must block until human approval arrives, and FAIL cleanly on timeout."""
+    import threading
+    import time
+
+    connector, dep_graph, knowledge = _setup_sample_project(tmp_path, all_confirmed=True)
+    board_path = tmp_path / "board.json"
+    assert main(
+        [
+            "generate",
+            "--connector",
+            str(connector),
+            "--dep-graph",
+            str(dep_graph),
+            "--knowledge",
+            str(knowledge),
+            "--out",
+            str(board_path),
+        ]
+    ) == 0
+    capsys.readouterr()
+
+    # Without approval, wait-approved must time out and return 1.
+    assert main(["wait-approved", "T-01", "--board", str(board_path), "--timeout", "0.15", "--poll-interval", "0.05"]) == 1
+    assert "Timed out" in capsys.readouterr().out
+
+    # Simulate human approving in MME UI shortly after listener starts.
+    def _approve_later() -> None:
+        from tools.mme_board import approve_ticket
+
+        time.sleep(0.1)
+        data = json.loads(board_path.read_text(encoding="utf-8"))
+        approve_ticket(data, "T-01", notes="Approved from UI")
+        board_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    worker = threading.Thread(target=_approve_later, daemon=True)
+    worker.start()
+    rc = main(["wait-approved", "T-01", "--board", str(board_path), "--timeout", "2.0", "--poll-interval", "0.05"])
+    worker.join(timeout=1.0)
+    assert rc == 0
+    assert "PASS: `T-01`" in capsys.readouterr().out
