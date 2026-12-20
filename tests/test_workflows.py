@@ -18,12 +18,17 @@ def _load_workflow(rel_path: str) -> dict:
 
 
 def test_ci_workflow_is_valid_yaml_with_verify_job() -> None:
-    """Primary CI workflow must parse cleanly and define the verify job."""
+    """Primary CI workflow must parse cleanly and run pytest, benchmark suite, and Docker smoke check."""
     data = _load_workflow(".github/workflows/ci.yml")
     triggers = data.get("on") or data.get(True)
     assert isinstance(triggers, dict)
     assert "pull_request" in triggers and "push" in triggers
-    assert "verify" in data.get("jobs", {})
+    verify_job = data.get("jobs", {}).get("verify")
+    assert isinstance(verify_job, dict)
+    step_runs = "\n".join(str(step.get("run", "")) for step in verify_job.get("steps", []))
+    assert "pytest" in step_runs
+    assert "tools/run_benchmarks.py" in step_runs
+    assert "tools/sandbox_run.py" in step_runs
 
 
 def test_sync_portfolio_docs_workflow_triggers_and_guards() -> None:
