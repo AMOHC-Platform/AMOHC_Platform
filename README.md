@@ -13,7 +13,7 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 3. **Human Gate & Missing-Tool Auto-PR (`Local MME Kanban App`):** Extracted context and conversion tickets appear on a local Kanban board—agents work **only** after the engineer reviews and clicks **APPROVE**. If a needed tool doesn't exist in AMOHC yet (e.g., HDF5 or Slurm helper), the engineer can approve adding it right through the MME app, which scaffolds it and **automatically opens a Pull Request** to contribute reusable tools back to AMOHC.
 4. **Manager + Specialist Agents (`Lab Machine`):** The **Manager** dispatches approved tickets to **Porter** (1 routine at a time), **Verifier** (`atol`/`rtol`, `NaN`/Crash/Timeout = `FAIL`, runtime speedup), and **Optimizer** (*only* after `PASS`), protected by planted-bug benchmarks and CI locks.
 5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
-6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`amohcmcp.vercel.app` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor, while `nikhilchakravarthy.me/amohc` stays auto-synced.
+6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`amohcmcp.vercel.app` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor.
 
 ## Documentation (`v0.1.0`)
 
@@ -44,7 +44,7 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`12` Ready + `1` Planned Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`13` Ready Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
@@ -58,7 +58,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 10. `tools/mme_server.py` + `tools/mme_ui/` — **`Ready` (`AMO-26`)** — Serves the 100% local `127.0.0.1` MME Kanban web UI for inspecting legacy context, answering open questions, approving tickets (`board.json`), and logging missing-tool requests (`create-tool`).
 11. `tools/_template.py` + `tools/registry.yaml` — **`Ready` (`AMO-29`, `AMO-30`)** — Extensible plug-in tool SDK (`--connector`, `--json`, `--sandbox`, custom parser hooks, exit codes `0`/`1`/`2`, safety guards), `execution.submit_cmd` / `verification.extractor_cmd` hooks, and capability-tagged registry ([contributor guide](docs/contributing-tools.md)); lab-specific helpers stay in `connectors/<name>/tools/`.
 12. `tools/eval_harness.py` — **`Ready` (`AMO-29`)** — Automated agentic harness evaluator checking registry/disk sync, `.agents/` role & skill wiring, adapter-local tools, end-to-end multi-agent workflow replay, and red-team safety guardrails.
-13. `tools/check_lesson.py` — *Planned (`AMO-31`)* — Strips/blocks private paths and secrets before a Lesson Card joins the **Self-Evolving Central Brain**.
+13. `tools/check_lesson.py` — **`Ready` (`AMO-31`)** — Validates Lesson Card schema, strips/blocks private paths, emails, secrets, and project identifiers, and safely rebuilds `knowledge_base/index.json` before a Lesson Card joins the **Self-Evolving Central Brain**.
 * **AMOHC MCP Server (`mcp_server/`)** — **`Ready` (`AMO-10`, `AMO-11`, `AMO-39`)** *(Lesson tools in `AMO-32`)* — Read-only online (`amohcmcp.vercel.app`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, and planned `search_lessons` / `get_lesson`.
 
 ---
@@ -72,22 +72,21 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
   5. Port one routine at a time (`Porter`).
   6. Verify correctness & speed (`Verifier` — fix and repeat).
   7. Optimize **only** after correctness passes (`Optimizer`).
-* **Pure Reusable Skill Playbooks (`.agents/skills/` — `9` Ready, `1` Planned):**
-  * **`Ready`:** `setup-adapter` (`AMO-19`), `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `mme-manager` (`AMO-25`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`), `create-tool` (`AMO-30`)
-  * **`Planned`:** `distill-lesson` (`AMO-31`)
+* **Pure Reusable Skill Playbooks (`.agents/skills/` — `10` Ready):**
+  * **`Ready`:** `setup-adapter` (`AMO-19`), `map-codebase` (`AMO-14`), `extract-knowledge` (`AMO-14`), `plan-port` (`AMO-14`), `mme-manager` (`AMO-25`), `port-routine` (`AMO-6`), `structure-mirror` (`AMO-35`), `verify-and-benchmark` (`AMO-6`, `AMO-34`), `create-tool` (`AMO-30`), `distill-lesson` (`AMO-31`)
 * **Automated GitHub CI Workflows (`.github/workflows/` — `2` Ready):**
   1. Verification & Planted-Bug Benchmark CI (`.github/workflows/ci.yml` — **`Ready` (`AMO-8`, `AMO-20`, `AMO-29`)**) → runs `pytest`, `check_connector.py`, `tools/run_benchmarks.py`, `tools/eval_harness.py`, and Docker sandbox smoke tests
   2. Portfolio Docs Auto-Sync (`.github/workflows/sync-portfolio-docs.yml` — **`Ready` (`AMO-28`)**) → refreshes `nikhilchakravarthy.me/amohc` on `docs/**` or `CHANGELOG.md` merge to `main`
 
 ---
 
-### 4. Lesson Cards & Self-Evolving Central Brain (`knowledge_base/lessons/` — `0` on Disk Yet; Initial Seeds in `AMO-23`)
-A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `symptom`, `root_cause`, `rule`, `regression_check`) distilled from real failures—containing **zero** lab code or local file paths—forming AMOHC's **Self-Evolving Central Brain** so every user run makes future runs smarter.
-* **Planned starter seeds (`AMO-23`):**
+### 4. Lesson Cards & Self-Evolving Central Brain (`knowledge_base/lessons/` — `3` Seeded on Disk (`AMO-23`); Sanitizer `Ready` (`AMO-31`))
+A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `symptom`, `root_cause`, `rule`, `regression_check`) distilled from real failures—containing **zero** lab code, secrets, or local file paths—forming AMOHC's **Self-Evolving Central Brain** so every user run makes future runs smarter.
+* **Seeded starter cards (`AMO-23`):**
   1. **YAML scientific notation (`1e-6` vs `1.0e-6`):** YAML 1.1 parses `1e-6` as text instead of a float unless written with a decimal.
   2. **`NaN` / `Inf` silent-pass guard:** Never let regex number extractors skip `NaN` or `Inf`.
   3. **Fortran vs. Python indexing:** Catch 1-based vs. 0-based bounds and column-major array layout traps.
-* **Continuous growth (`AMO-31` + `AMO-32`):** Every new real-world `FAIL` → fix → `PASS` cycle can distill a new privacy-checked Lesson Card via PR and serve it through the MCP server.
+* **Continuous growth (`AMO-31` Ready; `AMO-32` MCP serving next):** Every new real-world `FAIL` → fix → `PASS` cycle can distill a Lesson Card via `.agents/skills/distill-lesson/SKILL.md`, validate zero leaks via `tools/check_lesson.py`, obtain engineer review, and open a PR into `knowledge_base/lessons/`.
 
 ## What We Are Building
 Instead of asking an AI to rewrite an entire legacy codebase in one go, we are building a structured environment where AI agents can:

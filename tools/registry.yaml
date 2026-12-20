@@ -140,6 +140,32 @@ tools:
       0: "PASS (knowledge.json confirmed and complete)"
       1: "FAIL (missing line citations, open questions, unconfirmed routine, or bad usage)"
 
+  - name: check_lesson
+    script: tools/check_lesson.py
+    scope: core
+    role: verifier
+    contract_compliant: true
+    supports_sandbox: false
+    capabilities:
+      - validation
+      - privacy-sanitizer
+      - knowledge-base
+      - central-brain
+      - hitl-gate
+      - json-output
+    purpose: "Validate and sanitize Lesson Cards (knowledge_base/lessons/*.yaml), block local paths/secrets/project identifiers, and safely rebuild knowledge_base/index.json."
+    cli: "python tools/check_lesson.py [<card.yaml> ...] [--connector <connector.yaml>] [--knowledge <knowledge.json>] [--draft] [--rebuild-index] [--json]"
+    inputs:
+      - "knowledge_base/lessons/*.yaml (or draft Lesson Card YAML)"
+      - "optional connector.yaml / knowledge.json for project-term leak detection"
+    outputs:
+      - "PASS/FAIL/USAGE_ERROR validation report or versioned JSON"
+      - "knowledge_base/index.json (when --rebuild-index is used)"
+    exit_codes:
+      0: "PASS (all Lesson Cards valid, reviewed, and free of private leaks)"
+      1: "FAIL (missing schema fields, unreviewed card, stale index, or detected path/secret/project leak)"
+      2: "Usage error or missing input/dependency"
+
   - name: mme_board
     script: tools/mme_board.py
     scope: core
