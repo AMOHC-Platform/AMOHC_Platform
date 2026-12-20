@@ -22,9 +22,9 @@ description: Reusable step-by-step technique for scanning a connected legacy cod
    ```bash
    python tools/map_deps.py <project.legacy_path>
    ```
-3. For every source file, record:
+3. For every source file, confirm by reading the source directly alongside `tools/map_deps.py` output:
    * File path, language, and build entrypoints
-   * Every module, subroutine, or function with exact start–end line numbers (`L1-L2`)
+   * Every module, subroutine, or function with exact start–end line numbers (`L1-L2`, including closing `end` statements)
    * Dependency edges (`#include`, module `use`, function/subroutine calls)
 
 ## 3. Update Line Tracker & Hand Off

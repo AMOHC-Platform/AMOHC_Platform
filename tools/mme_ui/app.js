@@ -50,6 +50,18 @@ function findRoutineKnowledge(ticket) {
   );
 }
 
+function closeModalOnBackdrop(dialogEl, onClose) {
+  dialogEl.addEventListener("click", (event) => {
+    if (event.target === dialogEl) {
+      dialogEl.close();
+      if (onClose) onClose();
+    }
+  });
+  dialogEl.addEventListener("cancel", () => {
+    if (onClose) onClose();
+  });
+}
+
 function renderProjectPicker() {
   const select = document.getElementById("projectSelect");
   const projects = currentState?.projects || [];
@@ -76,14 +88,86 @@ function renderSiblingWarning() {
   banner.classList.remove("hidden");
 }
 
+function matchesSearchFilter(ticket, query) {
+  if (!query) return true;
+  const hay = `${ticket.id} ${ticket.title} ${ticket.routine} ${ticket.assigned_agent} ${ticket.type}`.toLowerCase();
+  return hay.includes(query);
+}
+
+function formatInlineCode(value) {
+  return escapeHtml(value).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function renderGateBox(ticket, allTickets) {
+  if (ticket.gate_ready) {
+    return `
+      <div class="gate-box gate-box-pass">
+        <div class="gate-box-title">Gate Ready &bull; <code>check-approved</code> PASS</div>
+        <div class="subtitle" style="color:#bbf7d0;">Human approved and all dependencies verified.</div>
+      </div>
+    `;
+  }
+
+  const byId = Object.fromEntries(allTickets.map((t) => [t.id, t]));
+  const items = [];
+  if (!ticket.approved_by_human) {
+    items.push("<li><strong>Human Approval:</strong> Pending review (click <em>Approve Ticket</em> below).</li>");
+  }
+  if (ticket.status === "Retired") {
+    items.push("<li><strong>Status:</strong> Ticket is <code>Retired</code>.</li>");
+  }
+  for (const depId of ticket.depends_on || []) {
+    const dep = byId[depId];
+    if (!dep) {
+      items.push(`<li><code>${escapeHtml(depId)}</code>: Missing dependency ticket.</li>`);
+    } else if (dep.status !== "Verified") {
+      items.push(
+        `<li><code>${escapeHtml(depId)}</code> (<code>${escapeHtml(dep.routine)}</code>): ` +
+          `currently <strong>${escapeHtml(dep.status)}</strong> &rarr; needs <code>Verified</code>.</li>`
+      );
+    }
+  }
+
+  if (!items.length && ticket.gate_errors?.length) {
+    for (const err of ticket.gate_errors) {
+      items.push(`<li>${formatInlineCode(err)}</li>`);
+    }
+  }
+
+  return `
+    <div class="gate-box gate-box-fail">
+      <div class="gate-box-title">Gate Locked &bull; Blocked By:</div>
+      <ul class="gate-list">${items.join("")}</ul>
+    </div>
+  `;
+}
+
+function renderNonRoutineContext(ticket) {
+  const scopeByType = {
+    test: "Standalone automated unit tests verifying all ported routines before running full golden output comparison.",
+    verify: "Full end-to-end verification against the trusted golden output baseline using tools/verify.py (checks tolerances, NaN/Inf, timeouts, and legacy vs. modern speed).",
+    tool_request: "Requested helper tool ticket queued for create-tool generation or local adapter wiring.",
+    optimize: "Post-correctness performance optimization pass (only runs after baseline verification passes).",
+    structure: "Structure-only layout organization matching legacy folder/file hierarchy with zero logic/math changes.",
+  };
+  const desc = scopeByType[ticket.type] || "Conversion workflow task tracked on the MME Kanban board.";
+  return `
+    <div class="scope-card">
+      <p class="section-label" style="margin-top:0;">Task Scope (${escapeHtml(ticket.type)})</p>
+      <p style="margin:0.25rem 0 0;">${escapeHtml(desc)}</p>
+    </div>
+  `;
+}
+
 function renderColumns() {
   const container = document.getElementById("kanbanColumns");
   const columns = currentState?.columns || [];
   const tickets = currentState?.board?.tickets || [];
+  const query = (document.getElementById("searchInput").value || "").trim().toLowerCase();
 
   container.innerHTML = columns
     .map((col) => {
-      const colTickets = tickets.filter((t) => t.status === col);
+      const colTickets = tickets.filter((t) => t.status === col && matchesSearchFilter(t, query));
       const cardsHtml = colTickets
         .map((t) => {
           const isSelected = t.id === selectedTicketId;
@@ -97,12 +181,12 @@ function renderColumns() {
               : `<span>No deps</span>`;
           const lockBadge = t.gate_ready
             ? ""
-            : `<span class="pill pill-blocked" title="${escapeHtml((t.gate_errors || []).join(" | "))}">Gate Locked</span>`;
+            : `<span class="pill pill-blocked" title="${escapeHtml((t.gate_errors || []).join(" | ").replaceAll("`", ""))}">Gate Locked</span>`;
 
           return `
-            <article class="card ${isSelected ? "selected" : ""}" data-ticket-id="${escapeHtml(t.id)}">
+            <article class="card ${isSelected ? "selected" : ""}" data-ticket-id="${escapeHtml(t.id)}" tabindex="0" role="button">
               <div class="card-top">
-                <span class="ticket-id">${escapeHtml(t.id)}</span>
+                <span class="ticket-id">${escapeHtml(t.id)} &bull; ${escapeHtml(t.type)}</span>
                 <span class="pill ${roleClass}">${escapeHtml(t.assigned_agent)}</span>
               </div>
               <p class="card-title">${escapeHtml(t.title)}</p>
@@ -111,14 +195,14 @@ function renderColumns() {
                 ${approvalBadge}
                 ${lockBadge}
               </div>
-              <div class="card-meta" style="margin-top:0.3rem;">${depsHtml}</div>
+              <div class="card-meta" style="margin-top:0.35rem;">${depsHtml}</div>
             </article>
           `;
         })
         .join("");
 
       return `
-        <div class="column">
+        <div class="column" data-col="${escapeHtml(col)}">
           <div class="column-header">
             <span>${escapeHtml(col)}</span>
             <span class="column-count">${colTickets.length}</span>
@@ -132,10 +216,17 @@ function renderColumns() {
     .join("");
 
   container.querySelectorAll(".card").forEach((card) => {
-    card.addEventListener("click", () => {
+    const openCard = () => {
       selectedTicketId = card.dataset.ticketId;
       renderColumns();
-      renderDrawer();
+      openTicketModal();
+    };
+    card.addEventListener("click", openCard);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openCard();
+      }
     });
   });
 }
@@ -155,24 +246,28 @@ function renderIoList(items) {
     .join("")}</ul>`;
 }
 
-function renderDrawer() {
-  const emptyEl = document.getElementById("drawerEmpty");
-  const contentEl = document.getElementById("drawerContent");
+function closeTicketModal() {
+  const modal = document.getElementById("ticketModal");
+  if (modal.open) modal.close();
+  selectedTicketId = null;
+  renderColumns();
+}
+
+function openTicketModal() {
+  const modal = document.getElementById("ticketModal");
+  const cardEl = document.getElementById("ticketModalCard");
   const tickets = currentState?.board?.tickets || [];
   const ticket = tickets.find((t) => t.id === selectedTicketId);
 
   if (!ticket) {
-    emptyEl.classList.remove("hidden");
-    contentEl.classList.add("hidden");
-    contentEl.innerHTML = "";
+    closeTicketModal();
     return;
   }
 
-  emptyEl.classList.add("hidden");
-  contentEl.classList.remove("hidden");
-
   const k = findRoutineKnowledge(ticket);
-  let knowledgeHtml = `<p class="subtitle">No extracted knowledge record matched <code>${escapeHtml(ticket.routine)}</code>.</p>`;
+  let knowledgeLeftHtml = renderNonRoutineContext(ticket);
+  let ioSidebarHtml = "";
+
   if (k) {
     const questions = k.open_questions || [];
     const qHtml = questions.length
@@ -196,62 +291,139 @@ function renderDrawer() {
           .join("")
       : `<p class="subtitle">No open questions.</p>`;
 
-    knowledgeHtml = `
-      <p><strong>Source:</strong> <code>${escapeHtml(k.file)}:L${escapeHtml(k.line_start)}-L${escapeHtml(k.line_end)}</code></p>
-      <p><strong>Purpose:</strong> ${escapeHtml(k.purpose || "Not documented yet.")}</p>
-      <p><strong>Inputs:</strong></p>
-      ${renderIoList(k.inputs)}
-      <p style="margin-top:0.45rem;"><strong>Outputs:</strong></p>
-      ${renderIoList(k.outputs)}
-      <p style="margin-top:0.45rem;"><strong>Equations:</strong></p>
-      <ul class="eq-list">${(k.equations || []).map((eq) => `<li><code>${escapeHtml(eq)}</code></li>`).join("") || `<li class="subtitle">None recorded.</li>`}</ul>
-      <p style="margin-top:0.45rem;"><strong>Numerical Risks:</strong></p>
-      <ul class="eq-list">${(k.risks || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("") || `<li class="subtitle">None recorded.</li>`}</ul>
-      <div style="margin-top:0.55rem;">
-        <p><strong>Open Questions:</strong></p>
+    knowledgeLeftHtml = `
+      <div>
+        <p class="section-label">Purpose</p>
+        <p style="margin:0.2rem 0 0;font-size:0.9rem;">${escapeHtml(k.purpose || "Not documented yet.")}</p>
+      </div>
+      <div>
+        <p class="section-label">Equations</p>
+        <ul class="eq-list">${(k.equations || []).map((eq) => `<li><code>${escapeHtml(eq)}</code></li>`).join("") || `<li class="subtitle">None recorded.</li>`}</ul>
+      </div>
+      <div>
+        <p class="section-label">Numerical Risks &amp; Guardrails</p>
+        <ul class="eq-list">${(k.risks || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("") || `<li class="subtitle">None recorded.</li>`}</ul>
+      </div>
+      <div>
+        <p class="section-label">Open Questions</p>
         ${qHtml}
         <button id="confirmKnowledgeBtn" class="btn btn-ghost" type="button" style="margin-top:0.35rem;">
           ${k.human_confirmed ? "Knowledge Confirmed (true)" : "Mark Knowledge Confirmed (true)"}
         </button>
       </div>
     `;
+
+    ioSidebarHtml = `
+      <div class="jira-sidebar-card">
+        <p class="section-label" style="margin-top:0;">Source &amp; Interface</p>
+        <div class="meta-row">
+          <span class="meta-label">File</span>
+          <code>${escapeHtml(k.file)}:L${escapeHtml(k.line_start)}-L${escapeHtml(k.line_end)}</code>
+        </div>
+        <div>
+          <span class="meta-label" style="font-size:0.8rem;">Inputs</span>
+          ${renderIoList(k.inputs)}
+        </div>
+        <div>
+          <span class="meta-label" style="font-size:0.8rem;">Outputs</span>
+          ${renderIoList(k.outputs)}
+        </div>
+      </div>
+    `;
   }
 
-  const gateBlockHtml = ticket.gate_ready
-    ? `<span class="pill pill-approved">mme_board check-approved: PASS</span>`
-    : `<div class="pill pill-blocked">${escapeHtml((ticket.gate_errors || []).join(" | "))}</div>`;
+  const gateBlockHtml = renderGateBox(ticket, tickets);
+  const ticketsById = Object.fromEntries(tickets.map((t) => [t.id, t]));
 
-  contentEl.innerHTML = `
-    <div>
-      <div class="card-top">
-        <span class="ticket-id">${escapeHtml(ticket.id)} &bull; ${escapeHtml(ticket.type)}</span>
-        <span class="pill pill-role-${escapeHtml(ticket.assigned_agent)}">${escapeHtml(ticket.assigned_agent)}</span>
+  const depsPills =
+    ticket.depends_on && ticket.depends_on.length
+      ? ticket.depends_on
+          .map((d) => {
+            const depTicket = ticketsById[d];
+            const isDone = depTicket && depTicket.status === "Verified";
+            const statusLabel = depTicket ? depTicket.status : "Missing";
+            return `<button class="dep-chip ${isDone ? "dep-chip-done" : ""}" data-jump-ticket="${escapeHtml(d)}" type="button" title="${escapeHtml(d)}: ${escapeHtml(statusLabel)}">${escapeHtml(d)}</button>`;
+          })
+          .join(" ")
+      : `<span class="subtitle">None</span>`;
+
+  cardEl.innerHTML = `
+    <div class="jira-modal-header">
+      <div>
+        <div class="card-meta" style="margin-bottom:0.35rem;">
+          <span class="ticket-id">${escapeHtml(ticket.id)}</span>
+          <span class="pill pill-muted">${escapeHtml(ticket.type)}</span>
+          <span class="pill pill-role-${escapeHtml(ticket.assigned_agent)}">${escapeHtml(ticket.assigned_agent)}</span>
+          <span><code>${escapeHtml(ticket.routine)}</code></span>
+        </div>
+        <h2 style="margin:0;font-size:1.15rem;">${escapeHtml(ticket.title)}</h2>
       </div>
-      <h2 style="margin:0.2rem 0 0.4rem;font-size:1rem;">${escapeHtml(ticket.title)}</h2>
-      <p class="subtitle">Status: <strong>${escapeHtml(ticket.status)}</strong> &bull; Lines: <code>${escapeHtml(ticket.source_lines)}</code></p>
-      <div style="margin-top:0.45rem;">${gateBlockHtml}</div>
+      <button id="closeTicketModalBtn" class="btn-icon" type="button" aria-label="Close modal">&times;</button>
     </div>
 
-    <div class="drawer-section">
-      <h3>Legacy Context &amp; Knowledge</h3>
-      ${knowledgeHtml}
-    </div>
+    <div class="jira-modal-grid">
+      <div class="jira-pane">
+        ${knowledgeLeftHtml}
+        <div>
+          <p class="section-label">Reviewer Notes</p>
+          <textarea id="ticketNotesInput" class="notes-area" placeholder="Reviewer notes...">${escapeHtml(ticket.notes || "")}</textarea>
+        </div>
+      </div>
 
-    <div class="drawer-section">
-      <h3>Human Review &amp; Approval</h3>
-      <textarea id="ticketNotesInput" class="notes-area" placeholder="Reviewer notes...">${escapeHtml(ticket.notes || "")}</textarea>
-      <div class="drawer-actions">
-        <button id="approveTicketBtn" class="btn btn-primary" type="button">Approve Ticket</button>
-        <button id="saveNotesBtn" class="btn btn-ghost" type="button">Save Notes</button>
-        <button id="rejectTicketBtn" class="btn btn-danger" type="button">Return to Review</button>
-        <button id="retireTicketBtn" class="btn btn-ghost" type="button">Retire</button>
+      <div class="jira-pane">
+        <div class="jira-sidebar-card">
+          <div class="meta-row">
+            <span class="meta-label">Status</span>
+            <strong>${escapeHtml(ticket.status)}</strong>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Lines</span>
+            <code>${escapeHtml(ticket.source_lines)}</code>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Dependencies</span>
+            <span>${depsPills}</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Human Approved</span>
+            <span class="pill ${ticket.approved_by_human ? "pill-approved" : "pill-pending"}">${ticket.approved_by_human ? "true" : "false"}</span>
+          </div>
+          <div>${gateBlockHtml}</div>
+
+          <div class="drawer-actions" style="margin-top:0.35rem;">
+            <button id="approveTicketBtn" class="btn btn-primary" type="button">Approve Ticket</button>
+            <button id="saveNotesBtn" class="btn btn-ghost" type="button">Save Notes</button>
+            <button id="rejectTicketBtn" class="btn btn-danger" type="button">Return to Review</button>
+            <button id="retireTicketBtn" class="btn btn-ghost" type="button">Retire</button>
+          </div>
+        </div>
+        ${ioSidebarHtml}
       </div>
     </div>
   `;
 
-  async function runAction(fn) {
+  if (!modal.open) {
+    modal.showModal();
+  }
+
+  document.getElementById("closeTicketModalBtn").addEventListener("click", closeTicketModal);
+
+  cardEl.querySelectorAll(".dep-chip[data-jump-ticket]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      selectedTicketId = chip.dataset.jumpTicket;
+      renderColumns();
+      openTicketModal();
+    });
+  });
+
+  async function runAction(fn, keepOpen = false) {
     try {
       await fn();
+      if (!keepOpen) {
+        closeTicketModal();
+      } else {
+        await loadState(currentState.project, true);
+      }
     } catch (err) {
       showToast(`Error: ${err.message}`);
     }
@@ -265,9 +437,9 @@ function renderDrawer() {
         ticket_id: ticket.id,
         notes,
       });
-      showToast(`Approved ${ticket.id} (approved_by_human: true).`);
-      await loadState(currentState.project);
-    })
+      showToast(`Approved ${ticket.id} -> moved to Approved.`);
+      await loadState(currentState.project, false);
+    }, false)
   );
 
   document.getElementById("saveNotesBtn").addEventListener("click", () =>
@@ -279,8 +451,7 @@ function renderDrawer() {
         notes,
       });
       showToast(`Saved notes for ${ticket.id}.`);
-      await loadState(currentState.project);
-    })
+    }, true)
   );
 
   document.getElementById("rejectTicketBtn").addEventListener("click", () =>
@@ -293,8 +464,8 @@ function renderDrawer() {
         notes,
       });
       showToast(`Returned ${ticket.id} to Needs User Review.`);
-      await loadState(currentState.project);
-    })
+      await loadState(currentState.project, false);
+    }, false)
   );
 
   document.getElementById("retireTicketBtn").addEventListener("click", () =>
@@ -307,16 +478,16 @@ function renderDrawer() {
         notes,
       });
       showToast(`Retired ${ticket.id}.`);
-      await loadState(currentState.project);
-    })
+      await loadState(currentState.project, false);
+    }, false)
   );
 
   if (k) {
-    contentEl.querySelectorAll(".save-answer-btn").forEach((btn) => {
+    cardEl.querySelectorAll(".save-answer-btn").forEach((btn) => {
       btn.addEventListener("click", () =>
         runAction(async () => {
           const idx = Number(btn.dataset.qIdx);
-          const input = contentEl.querySelector(`input[data-q-idx="${idx}"]`);
+          const input = cardEl.querySelector(`input[data-q-idx="${idx}"]`);
           await apiPost("/api/knowledge/answer", {
             project: currentState.project,
             routine_id: k.routine_id,
@@ -324,8 +495,7 @@ function renderDrawer() {
             answer: input.value,
           });
           showToast(`Saved answer for Q${idx + 1}.`);
-          await loadState(currentState.project);
-        })
+        }, true)
       );
     });
 
@@ -339,8 +509,7 @@ function renderDrawer() {
             human_confirmed: true,
           });
           showToast(`Confirmed knowledge for ${k.routine_id}.`);
-          await loadState(currentState.project);
-        })
+        }, true)
       );
     }
   }
@@ -366,29 +535,38 @@ function renderToolRequests() {
     : `<span class="subtitle">No missing-tool requests logged yet.</span>`;
 }
 
-async function loadState(projectName = null) {
+async function loadState(projectName = null, keepModalOpen = false) {
   const query = projectName ? `?project=${encodeURIComponent(projectName)}` : "";
   currentState = await apiGet(`/api/state${query}`);
-  if (!selectedTicketId && currentState.board?.tickets?.length) {
-    selectedTicketId = currentState.board.tickets[0].id;
-  }
   renderProjectPicker();
   renderSiblingWarning();
   renderColumns();
-  renderDrawer();
   renderToolRequests();
+  if (keepModalOpen && selectedTicketId) {
+    openTicketModal();
+  }
 }
 
+document.getElementById("searchInput").addEventListener("input", renderColumns);
+
 document.getElementById("projectSelect").addEventListener("change", (e) => {
-  selectedTicketId = null;
-  loadState(e.target.value).catch((err) => showToast(`Error: ${err.message}`));
+  closeTicketModal();
+  loadState(e.target.value, false).catch((err) => showToast(`Error: ${err.message}`));
 });
 
 document.getElementById("refreshBtn").addEventListener("click", () => {
-  loadState(currentState?.project).catch((err) => showToast(`Error: ${err.message}`));
+  const keepOpen = document.getElementById("ticketModal").open;
+  loadState(currentState?.project, keepOpen).catch((err) => showToast(`Error: ${err.message}`));
+});
+
+const ticketModal = document.getElementById("ticketModal");
+closeModalOnBackdrop(ticketModal, () => {
+  selectedTicketId = null;
+  renderColumns();
 });
 
 const toolModal = document.getElementById("toolModal");
+closeModalOnBackdrop(toolModal);
 document.getElementById("missingToolBtn").addEventListener("click", () => toolModal.showModal());
 document.getElementById("closeToolModalBtn").addEventListener("click", () => toolModal.close());
 document.getElementById("cancelToolBtn").addEventListener("click", () => toolModal.close());
@@ -409,10 +587,10 @@ document.getElementById("toolForm").addEventListener("submit", async (e) => {
     e.target.reset();
     selectedTicketId = res.ticket.id;
     showToast(`Logged approved tool request ${res.ticket.id} (${toolName}).`);
-    await loadState(currentState?.project);
+    await loadState(currentState?.project, true);
   } catch (err) {
     showToast(`Error: ${err.message}`);
   }
 });
 
-loadState().catch((err) => showToast(`Failed to load MME board: ${err.message}`));
+loadState(null, false).catch((err) => showToast(`Failed to load MME board: ${err.message}`));

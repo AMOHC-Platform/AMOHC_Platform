@@ -23,5 +23,5 @@ description: Reusable step-by-step technique for ordering mapped routines bottom
    * `Status: needs_review`
    * `Human Approved: no` (`approved_by_human: false`)
    * `Agent Role: porter`
-2. Present the bottom-up task list, routine line ranges, and verification plan to the human engineer.
-3. **Hard Stop:** Never transition a task to `approved` or start `port-routine` yourself—wait until the human engineer reviews the scope and sets `Human Approved: yes` (`Status: approved`).
+2. Present the bottom-up task list, routine line ranges, and verification plan concisely via **interactive multiple-choice approval options (`(Recommended)` first)** or by launching `python tools/mme_server.py <work_dir>` (`http://127.0.0.1:<port>`) and listening until the engineer clicks **Approve** in the local Kanban UI (never overload chat with long prose dumps).
+3. **Hard Stop:** Never transition a task to `approved` (`approved_by_human: true`), run `tools/mme_board.py approve`, or start `port-routine` yourself—wait until the human engineer sets `Human Approved: yes` (`Status: approved` / `Approved`).

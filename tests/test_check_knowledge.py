@@ -99,6 +99,15 @@ def test_template_knowledge_shows_tip(capsys) -> None:
     assert (REPO_ROOT / "connectors" / "_template" / "knowledge_template.md").is_file()
 
 
+def test_valid_knowledge_with_utf8_bom_passes(tmp_path: Path) -> None:
+    """JSON written with a UTF-8 BOM (e.g. Windows PowerShell Set-Content) must parse cleanly."""
+    path = _write_knowledge(tmp_path)
+    raw = path.read_text(encoding="utf-8")
+    path.write_text(raw, encoding="utf-8-sig")
+    assert validate_knowledge(path) == []
+    assert main([str(path)]) == 0
+
+
 def test_seeded_lesson_cards_and_index_are_sanitized_and_valid() -> None:
     """All starter Lesson Cards in knowledge_base/ must be valid, reviewed, and free of local paths."""
     index_path = REPO_ROOT / "knowledge_base" / "index.json"

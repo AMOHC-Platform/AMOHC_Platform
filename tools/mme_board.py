@@ -42,7 +42,7 @@ REQUIRED_TICKET_FIELDS = (
 def _load_json(path: Path, label: str) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"{label} file not found: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError(f"{label} must contain a JSON object: {path}")
     return data
@@ -502,7 +502,7 @@ def find_pending_boards(work_root: Path, *, exclude_path: Path | None = None) ->
         if excluded is not None and board_file.resolve() == excluded:
             continue
         try:
-            data = json.loads(board_file.read_text(encoding="utf-8"))
+            data = json.loads(board_file.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError):
             continue
         tickets = data.get("tickets")
