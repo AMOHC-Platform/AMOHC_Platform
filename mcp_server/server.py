@@ -6,10 +6,12 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
+from urllib.parse import parse_qs, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -27,6 +29,21 @@ from mcp_server.guardrails import (  # noqa: E402
 from mcp_server.protocol import TOOL_DEFINITIONS, handle_jsonrpc_request  # noqa: E402
 
 MAX_HTTP_BODY_BYTES = 64 * 1024
+MAX_REJECT_DRAIN_BYTES = 256 * 1024
+
+_DEFAULT_LIMITER_LOCK = threading.Lock()
+_DEFAULT_LIMITER: RateLimiter | None = None
+
+
+def _get_default_rate_limiter() -> RateLimiter:
+    """Return a lazy process-wide RateLimiter for serverless handlers without a server attribute."""
+    global _DEFAULT_LIMITER
+    with _DEFAULT_LIMITER_LOCK:
+        if _DEFAULT_LIMITER is None:
+            max_reqs = int(os.environ.get("AMOHC_MCP_RATE_LIMIT", str(DEFAULT_RATE_LIMIT)))
+            window_secs = float(os.environ.get("AMOHC_MCP_RATE_WINDOW", str(DEFAULT_RATE_WINDOW_SECONDS)))
+            _DEFAULT_LIMITER = RateLimiter(max_requests=max_reqs, window_seconds=window_secs)
+        return _DEFAULT_LIMITER
 
 
 def run_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
@@ -69,17 +86,46 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
         status: int,
         payload: dict[str, Any],
         extra_headers: dict[str, str] | None = None,
+        *,
+        close_conn: bool = False,
     ) -> None:
         raw = json.dumps(payload).encode("utf-8")
+        if close_conn:
+            self.close_connection = True
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        if close_conn:
+            self.send_header("Connection", "close")
         if extra_headers:
             for key, val in extra_headers.items():
                 self.send_header(key, val)
         self.end_headers()
         self.wfile.write(raw)
+        self.wfile.flush()
+
+    def _resolve_route(self, method: str) -> str:
+        """Resolve logical route (/health, /mcp, or /) across local HTTP and Vercel rewrites."""
+        parsed = urlparse(self.path)
+        query_route = parse_qs(parsed.query).get("route", [""])[0].strip().lower()
+        if query_route == "health":
+            return "/health"
+        if query_route == "mcp":
+            return "/mcp"
+        if query_route == "root":
+            return "/"
+        if parsed.path == "/api/mcp":
+            return "/mcp" if method == "POST" else "/"
+        return parsed.path or "/"
+
+    def _drain_small_body(self, length: int) -> None:
+        """Drain bounded request bytes before sending 4xx so Windows sockets do not reset mid-upload."""
+        if 0 < length <= MAX_REJECT_DRAIN_BYTES:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
 
     def _client_ip(self) -> str:
         forwarded = self.headers.get("X-Forwarded-For", "").strip()
@@ -102,6 +148,8 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
             return False
 
         limiter: RateLimiter | None = getattr(self.server, "rate_limiter", None)
+        if limiter is None and not hasattr(self.server, "rate_limiter"):
+            limiter = _get_default_rate_limiter()
         if limiter is not None:
             allowed, retry_after = limiter.check(ip)
             if not allowed:
@@ -122,7 +170,7 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         start = time.perf_counter()
-        path = self.path.split("?", 1)[0]
+        path = self._resolve_route("GET")
         ip = self._client_ip()
         if not self._enforce_guardrails("GET", path, start):
             return
@@ -165,7 +213,7 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         start = time.perf_counter()
-        path = self.path.split("?", 1)[0]
+        path = self._resolve_route("POST")
         ip = self._client_ip()
         if not self._enforce_guardrails("POST", path, start):
             return
@@ -178,15 +226,17 @@ class AMOHCMCPHttpHandler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            self._send_json(400, {"error": "Invalid Content-Length header"})
+            self._send_json(400, {"error": "Invalid Content-Length header"}, close_conn=True)
             emit_audit_log(method="POST", path=path, status=400, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return
 
         if length <= 0 or length > MAX_HTTP_BODY_BYTES:
             status = 413 if length > MAX_HTTP_BODY_BYTES else 400
+            self._drain_small_body(length)
             self._send_json(
                 status,
                 {"error": f"Request body must be between 1 and {MAX_HTTP_BODY_BYTES} bytes."},
+                close_conn=True,
             )
             emit_audit_log(method="POST", path=path, status=status, latency_ms=(time.perf_counter() - start) * 1000.0, client_ip=ip)
             return

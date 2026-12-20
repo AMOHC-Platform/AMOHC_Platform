@@ -1,0 +1,2 @@
+# Lightweight runtime dependencies for Vercel serverless deployment of mcp_server/
+pyyaml>=6.0

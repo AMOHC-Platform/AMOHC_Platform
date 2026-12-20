@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/", "destination": "/api/mcp?route=root" },
+    { "source": "/health", "destination": "/api/mcp?route=health" },
+    { "source": "/mcp", "destination": "/api/mcp?route=mcp" }
+  ],
+  "functions": {
+    "api/mcp.py": {
+      "includeFiles": "{mcp_server/**,.agents/**,connectors/_template/**,docs/**,knowledge_base/**,CHANGELOG.md}"
+    }
+  }
+}
