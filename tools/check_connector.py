@@ -99,7 +99,27 @@ def validate_connector(
 
     _validate_section_strings(project, "project", REQUIRED_PROJECT_STRINGS, errors)
     _validate_section_strings(execution, "execution", REQUIRED_EXECUTION_STRINGS, errors)
-    _validate_section_strings(verification, "verification", REQUIRED_VERIFICATION_STRINGS, errors)
+
+    outputs = verification.get("outputs")
+    has_multi_outputs = isinstance(outputs, list) and len(outputs) > 0
+    if outputs is not None and not isinstance(outputs, list):
+        errors.append("`verification.outputs` must be a list of output definitions.")
+
+    if not has_multi_outputs:
+        _validate_section_strings(verification, "verification", REQUIRED_VERIFICATION_STRINGS, errors)
+
+    if "env" in execution and execution["env"] is not None:
+        env_cfg = execution["env"]
+        if not isinstance(env_cfg, dict):
+            errors.append("`execution.env` must be a mapping of environment variable names to values.")
+        else:
+            for env_key, env_val in env_cfg.items():
+                if not _is_non_empty_str(env_key):
+                    errors.append("`execution.env` keys must be non-empty strings.")
+                elif isinstance(env_val, bool) or not isinstance(env_val, (str, int, float)):
+                    errors.append(
+                        f"`execution.env.{env_key}` must be a string or number."
+                    )
 
     if _is_non_empty_str(project.get("legacy_path")):
         legacy_path = _resolve_path(project["legacy_path"].strip(), root)
@@ -139,6 +159,30 @@ def validate_connector(
                 f"`verification.golden_output_path` file not found: {golden_path}. "
                 "Run the legacy code first and save its baseline output."
             )
+
+    if has_multi_outputs:
+        for idx, entry in enumerate(outputs):
+            prefix = f"verification.outputs[{idx}]"
+            if not isinstance(entry, dict):
+                errors.append(f"`{prefix}` must be a mapping.")
+                continue
+            for req_key in ("name", "golden_path", "actual_path"):
+                if not _is_non_empty_str(entry.get(req_key)):
+                    errors.append(f"`{prefix}.{req_key}` is required and cannot be blank.")
+            if _is_non_empty_str(entry.get("golden_path")):
+                entry_golden = _resolve_path(entry["golden_path"].strip(), root)
+                if not entry_golden.is_file():
+                    errors.append(
+                        f"`{prefix}.golden_path` file not found: {entry_golden}. "
+                        "Run the legacy code first and save its baseline output."
+                    )
+            for tol_key in ("atol", "rtol"):
+                if tol_key in entry and entry[tol_key] is not None:
+                    tol_val = entry[tol_key]
+                    if not _is_valid_number(tol_val) or float(tol_val) < 0:
+                        errors.append(
+                            f"`{prefix}.{tol_key}` must be a non-negative number (e.g., 1.0e-6)."
+                        )
 
     for tol_key in ("atol", "rtol"):
         tol_val = verification.get(tol_key)

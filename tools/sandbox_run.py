@@ -131,6 +131,7 @@ def build_container_command(
     image: str = DEFAULT_IMAGE,
     legacy_path: Path | None = None,
     container_name: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> list[str]:
     """Build a hardened docker/podman run command with :ro legacy mount and no network."""
     ws_abs = workspace_root.resolve()
@@ -167,14 +168,26 @@ def build_container_command(
             target_mount = "/legacy_ro"
         args.extend(["-v", f"{leg_abs}:{target_mount}:ro"])
 
+    if env:
+        for key, value in env.items():
+            args.extend(["-e", f"{key}={value}"])
+
     args.extend(["-w", container_wd, image, "/bin/sh", "-lc", cmd])
     return args
 
 
-def build_wsl_command(cmd: str, working_dir: Path) -> list[str]:
+def build_wsl_command(
+    cmd: str,
+    working_dir: Path,
+    env: dict[str, str] | None = None,
+) -> list[str]:
     """Build a WSL 2 command running inside the translated Linux working directory."""
     wsl_wd = windows_to_wsl_path(working_dir)
-    inner = f"cd {shlex.quote(wsl_wd)} && {cmd}"
+    exports = ""
+    if env:
+        pairs = " ".join(f"{key}={shlex.quote(str(value))}" for key, value in env.items())
+        exports = f"export {pairs} && "
+    inner = f"cd {shlex.quote(wsl_wd)} && {exports}{cmd}"
     return ["wsl", "-e", "bash", "-lc", inner]
 
 
@@ -204,6 +217,7 @@ def run_in_sandbox(
     image: str = DEFAULT_IMAGE,
     legacy_path: Path | None = None,
     require_container: bool = False,
+    env: dict[str, str] | None = None,
 ) -> SandboxResult:
     """Execute a shell command inside the selected sandbox backend with timeout enforcement."""
     resolved_wd = working_dir if working_dir is not None else workspace_root
@@ -220,9 +234,10 @@ def run_in_sandbox(
             image=image,
             legacy_path=legacy_path,
             container_name=container_name,
+            env=env,
         )
     else:
-        argv = build_wsl_command(cmd, resolved_wd)
+        argv = build_wsl_command(cmd, resolved_wd, env=env)
 
     start = time.perf_counter()
     try:

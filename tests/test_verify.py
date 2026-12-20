@@ -213,3 +213,174 @@ def test_timeout_fails(tmp_path: Path) -> None:
     result = verify_connector(connector, base_dir=tmp_path)
     assert result.passed is False
     assert "timed out" in result.message.lower()
+
+
+def test_multifile_outputs_and_env_pass(tmp_path: Path) -> None:
+    """Multi-file verification.outputs and execution.env must PASS when all files match."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+    golden_dir = tmp_path / "golden"
+    golden_dir.mkdir(parents=True)
+    (golden_dir / "keThZ.dat").write_text("2.0 4.0\n", encoding="utf-8")
+    (golden_dir / "torque.dat").write_text("6.0\n", encoding="utf-8")
+
+    script = work_dir / "run.py"
+    script.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "scale = float(os.environ['AMOHC_SCALE'])\n"
+        "Path('keThZ.dat').write_text(f'{1.0 * scale} {2.0 * scale}\\n', encoding='utf-8')\n"
+        "Path('torque.dat').write_text(f'{3.0 * scale}\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    connector = tmp_path / "connector.yaml"
+    connector.write_text(
+        yaml.safe_dump(
+            {
+                "project": {"name": "multifile_demo", "legacy_language": "fortran", "target_language": "python"},
+                "execution": {
+                    "working_dir": str(work_dir),
+                    "modern_run_cmd": f'"{sys.executable}" "{script}"',
+                    "env": {"AMOHC_SCALE": "2"},
+                    "timeout_seconds": 10,
+                },
+                "verification": {
+                    "outputs": [
+                        {
+                            "name": "keThZ",
+                            "golden_path": str(golden_dir / "keThZ.dat"),
+                            "actual_path": "keThZ.dat",
+                            "atol": 1.0e-6,
+                            "rtol": 1.0e-6,
+                        },
+                        {
+                            "name": "torque",
+                            "golden_path": str(golden_dir / "torque.dat"),
+                            "actual_path": "torque.dat",
+                        },
+                    ],
+                    "atol": 1.0e-6,
+                    "rtol": 1.0e-6,
+                    "benchmark_runs": 1,
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is True
+    assert "All 2 outputs matched" in result.message
+    assert "keThZ:" in result.message
+    assert "torque:" in result.message
+    assert "SPEED:" in result.message
+
+
+def test_multifile_partial_missing_file_fails(tmp_path: Path) -> None:
+    """Missing any single file in verification.outputs must FAIL."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+    golden_dir = tmp_path / "golden"
+    golden_dir.mkdir(parents=True)
+    (golden_dir / "keThZ.dat").write_text("1.0\n", encoding="utf-8")
+    (golden_dir / "torque.dat").write_text("2.0\n", encoding="utf-8")
+
+    script = work_dir / "run.py"
+    script.write_text("from pathlib import Path\nPath('keThZ.dat').write_text('1.0\\n', encoding='utf-8')\n", encoding="utf-8")
+
+    connector = tmp_path / "connector.yaml"
+    connector.write_text(
+        yaml.safe_dump(
+            {
+                "project": {"name": "partial_missing"},
+                "execution": {
+                    "working_dir": str(work_dir),
+                    "modern_run_cmd": f'"{sys.executable}" "{script}"',
+                    "timeout_seconds": 10,
+                },
+                "verification": {
+                    "outputs": [
+                        {
+                            "name": "keThZ",
+                            "golden_path": str(golden_dir / "keThZ.dat"),
+                            "actual_path": "keThZ.dat",
+                        },
+                        {
+                            "name": "torque",
+                            "golden_path": str(golden_dir / "torque.dat"),
+                            "actual_path": "torque.dat",
+                        },
+                    ],
+                    "atol": 1.0e-6,
+                    "rtol": 1.0e-6,
+                    "benchmark_runs": 1,
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "not found" in result.message.lower()
+    assert "torque" in result.message
+
+
+def test_multifile_per_file_tolerance_fails(tmp_path: Path) -> None:
+    """A tight per-file tolerance in verification.outputs must FAIL even if defaults are looser."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+    golden_dir = tmp_path / "golden"
+    golden_dir.mkdir(parents=True)
+    (golden_dir / "keThZ.dat").write_text("1.0\n", encoding="utf-8")
+    (golden_dir / "torque.dat").write_text("2.0\n", encoding="utf-8")
+
+    script = work_dir / "run.py"
+    script.write_text(
+        "from pathlib import Path\n"
+        "Path('keThZ.dat').write_text('1.0\\n', encoding='utf-8')\n"
+        "Path('torque.dat').write_text('2.0001\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    connector = tmp_path / "connector.yaml"
+    connector.write_text(
+        yaml.safe_dump(
+            {
+                "project": {"name": "tight_tol"},
+                "execution": {
+                    "working_dir": str(work_dir),
+                    "modern_run_cmd": f'"{sys.executable}" "{script}"',
+                    "timeout_seconds": 10,
+                },
+                "verification": {
+                    "outputs": [
+                        {
+                            "name": "keThZ",
+                            "golden_path": str(golden_dir / "keThZ.dat"),
+                            "actual_path": "keThZ.dat",
+                        },
+                        {
+                            "name": "torque",
+                            "golden_path": str(golden_dir / "torque.dat"),
+                            "actual_path": "torque.dat",
+                            "atol": 1.0e-7,
+                            "rtol": 1.0e-7,
+                        },
+                    ],
+                    "atol": 1.0e-2,
+                    "rtol": 1.0e-2,
+                    "benchmark_runs": 1,
+                },
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    result = verify_connector(connector, base_dir=tmp_path)
+    assert result.passed is False
+    assert "torque" in result.message

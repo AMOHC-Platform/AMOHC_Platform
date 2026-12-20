@@ -132,3 +132,64 @@ def test_template_shows_helpful_guidance(capsys) -> None:
     assert exit_code == 1
     assert "FAIL:" in captured.out
     assert "Tip: You checked the blank starter template." in captured.out
+
+
+def test_multifile_outputs_and_env_pass(tmp_path: Path) -> None:
+    """Multi-file verification.outputs and execution.env should validate cleanly."""
+    g1 = tmp_path / "tests" / "keThZ.dat"
+    g2 = tmp_path / "tests" / "torque.dat"
+    g1.parent.mkdir(parents=True, exist_ok=True)
+    g1.write_text("1.0 2.0\n", encoding="utf-8")
+    g2.write_text("3.0 4.0\n", encoding="utf-8")
+
+    connector = _write_valid_connector(
+        tmp_path,
+        overrides={
+            "execution": {"env": {"OMP_NUM_THREADS": "2", "TEST_FLAG": 1}},
+            "verification": {
+                "golden_output_path": "",
+                "actual_output_path": "",
+                "outputs": [
+                    {
+                        "name": "keThZ",
+                        "golden_path": str(g1),
+                        "actual_path": "keThZ.dat",
+                        "atol": 1.0e-6,
+                        "rtol": 1.0e-6,
+                    },
+                    {
+                        "name": "torque",
+                        "golden_path": str(g2),
+                        "actual_path": "torque.dat",
+                    },
+                ],
+            },
+        },
+    )
+    errors = validate_connector(connector, base_dir=tmp_path)
+    assert errors == []
+
+
+def test_invalid_multifile_outputs_and_env_fail(tmp_path: Path) -> None:
+    """Missing multi-file golden_path or invalid execution.env should fail clearly."""
+    connector = _write_valid_connector(
+        tmp_path,
+        overrides={
+            "execution": {"env": ["NOT_A_DICT"]},
+            "verification": {
+                "outputs": [
+                    {
+                        "name": "",
+                        "golden_path": "tests/missing.dat",
+                        "actual_path": "out.dat",
+                        "atol": -1.0,
+                    }
+                ]
+            },
+        },
+    )
+    errors = validate_connector(connector, base_dir=tmp_path)
+    assert any("execution.env" in err for err in errors)
+    assert any("verification.outputs[0].name" in err for err in errors)
+    assert any("verification.outputs[0].golden_path" in err for err in errors)
+    assert any("verification.outputs[0].atol" in err for err in errors)
