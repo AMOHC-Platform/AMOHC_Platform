@@ -20,10 +20,10 @@ For each routine, record in `knowledge/` (`knowledge.json` / Markdown summary) a
 * **Inputs & Outputs:** Parameter names, types, array shapes, indexing conventions (1-based vs. 0-based), and physical units
 * **Science & Edge Cases:** Governing equations, boundary conditions, constants, and numerical stability risks
 
-## 3. Stop When Unsure (Ask the Engineer)
-1. Never guess missing units, boundary conditions, tolerances, or undocumented global state.
-2. Log every ambiguity under *Open Questions* in `progress.md` / `knowledge/` with `human_confirmed: false`, and wait for the human engineer's answers.
-3. When `tools/check_knowledge.py` is available, run it to confirm every routine has source line citations, zero unanswered questions, and human confirmation:
+## 3. Stop When Unsure (Interactive Human Gate)
+1. Never guess missing units, boundary conditions, tolerances, or undocumented global state, and **never** self-answer `open_questions` or set `human_confirmed: true` without genuine human input.
+2. Log every ambiguity under *Open Questions* in `progress.md` / `knowledge.json` (`human_confirmed: false`). Ask the engineer cleanly **either** with concise **interactive multiple-choice popups (`(Recommended)` option first)** **or** by launching `python tools/mme_server.py <work_dir>` (`http://127.0.0.1:<port>`) and waiting for UI confirmation—never overload chat with dense prose question walls.
+3. When `tools/check_knowledge.py` is available, run it after human confirmation to confirm every routine has source line citations, zero unanswered questions, and `human_confirmed: true`:
    ```bash
    python tools/check_knowledge.py <path/to/knowledge.json>
    ```

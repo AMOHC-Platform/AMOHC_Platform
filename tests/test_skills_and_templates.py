@@ -33,8 +33,14 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "progress_template.md",
         ),
         "map-codebase": ("check_connector.py", "map_deps.py", "project.legacy_path"),
-        "extract-knowledge": ("Open Questions", "check_knowledge.py", "project.legacy_path"),
-        "plan-port": ("bottom-up", "needs_review", "Human Approved: no"),
+        "extract-knowledge": (
+            "Open Questions",
+            "check_knowledge.py",
+            "project.legacy_path",
+            "interactive multiple-choice",
+            "mme_server.py",
+        ),
+        "plan-port": ("bottom-up", "needs_review", "Human Approved: no", "mme_server.py", "mme_board.py approve"),
         "port-routine": ("check_connector.py", "Human Approved", "mme_board.py"),
         "structure-mirror": (
             "check_connector.py",
@@ -131,5 +137,6 @@ def test_claude_md_bridges_to_agents_without_hardcoding() -> None:
     assert "@.agents/rules/git-amo-conventions.md" in content
     assert ".agents/skills/" in content
     assert "--sandbox" in content
-    lowered = content.lower()
+    assert "mme_server.py" in content
+    assert "interactive multiple-choice" in lowered if (lowered := content.lower()) else False
     assert "heat1d" not in lowered and "nscouette" not in lowered

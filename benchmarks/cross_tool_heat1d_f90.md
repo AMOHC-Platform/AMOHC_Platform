@@ -31,9 +31,10 @@
 2. **Dependency Mapping (`map-codebase`):**
    * `python tools/map_deps.py examples/heat1d_f90/legacy/heat1d.f90` → Mapped `heat_kernels` (`L11-L49`), `step_heat`, `compute_l2_norm`, and `heat1d_main` in bottom-up order (`compute_l2_norm` -> `heat_kernels` -> `step_heat` -> `heat1d_main`).
 3. **Knowledge & Human-Gate Trial (`extract-knowledge` + `plan-port`):**
-   * Confirmed `heat_kernels::step_heat` (`L20-L32`), `heat_kernels::compute_l2_norm` (`L35-L47`), and `heat1d_main` (`L51-L91`), including human confirmation on Dirichlet boundary points `u(1) = u(n) = 0.0` (`Q1`) and 1-based Fortran (`1..n`, midpoint `251`) to 0-based Python (`0..n-1`, midpoint `250`).
+   * Initial dry-run mistake caught by engineer: the agent initially pre-filled `Q1` and called `mme_board.py approve T-01` inside a scratch script without genuinely asking the human engineer.
+   * **Corrected Interactive Flow:** Asked the engineer concise interactive multiple-choice popup questions (`ask_question` with `(Recommended)` choices first) confirming 1-based Fortran bounds (`1..n` -> `0..n-1`, midpoint `251` -> `250`), `float64` / `1.0e-6` precision, HITL rules, and launched the local MME Kanban UI (`tools/mme_server.py` at `http://127.0.0.1:8765`) for live human approval (`Needs User Review` -> `Approved`).
    * `python tools/check_knowledge.py <scratch>/knowledge.json` → `PASS: Knowledge Base is valid (heat1d_f90: 3 routine(s) confirmed).`
-   * `python tools/mme_board.py generate ...` → generated `6` tickets cleanly; `check-approved T-01` returned `FAIL (exit=1)` before human approval and `PASS (exit=0)` after `approve T-01`.
+   * `python tools/mme_board.py generate ...` → generated `6` unapproved tickets cleanly (`T-01` `check-approved` blocked `exit=1` until genuine engineer confirmation).
 4. **Verification & Planted-Bug Check (`verify-and-benchmark`):**
    * `python tools/verify.py --sandbox connectors/heat1d_f90/connector.yaml` →
      `PASS: All 24 numbers matched within tolerance (max_diff=0.00e+00, atol=1.00e-06, rtol=1.00e-06)`
@@ -46,6 +47,7 @@
 2. **Windows PowerShell UTF-8 BOM Failure (`utf-8-sig`):** Writing `knowledge.json` from Windows PowerShell (`Set-Content -Encoding UTF8`) included a UTF-8 BOM that caused `tools/check_knowledge.py` and `tools/mme_board.py` to fail JSON parsing. Fixed both scripts to read with `encoding="utf-8-sig"`.
 3. **`verify-and-benchmark` `--sandbox` Host Guidance:** Clarified in `.agents/skills/verify-and-benchmark/SKILL.md` to pass `--sandbox` on Windows or when legacy binaries target Linux containers (`heat1d.out`).
 4. **Fortran End-Line Confirmation:** `tools/map_deps.py` line ranges for subroutines/programs can stop before closing `end` / blank lines (`L20-L30` vs. `L20-L32`, `L51-L70` vs. `L51-L91`). Clarified in `.agents/skills/map-codebase/SKILL.md` to confirm closing `end` lines directly in source files.
+5. **Interactive Human-in-the-Loop UX Guardrail:** Enforced concise interactive multiple-choice popups (`ask_question` with recommended choices first) or local MME Kanban approval (`tools/mme_server.py`), explicitly forbidding AI self-approval/self-answering or dense chat prose dumps across `CLAUDE.md`, `.agents/skills/extract-knowledge/SKILL.md`, `.agents/skills/plan-port/SKILL.md`, and Linear (`AMO-17`, `AMO-25`, `AMO-27`).
 
 ---
 
