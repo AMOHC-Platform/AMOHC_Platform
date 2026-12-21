@@ -71,6 +71,13 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "tool_requests.json",
             "mme_server.py",
         ),
+        "distill-lesson": (
+            "tools/check_lesson.py",
+            "knowledge_base/index.json",
+            "reviewed: true",
+            "interactive multiple-choice",
+            "mme_server.py",
+        ),
     }
     for skill_name, required_phrases in expected.items():
         skill_path = REPO_ROOT / ".agents" / "skills" / skill_name / "SKILL.md"

@@ -25,7 +25,7 @@ After `Verifier` confirms `PASS` (and if ported files became scattered across fl
 * **Strict guardrails:** Zero edits to equations, constants, logic, tolerances, or protected files (`project.legacy_path`, `tools/verify.py`, `tools/sandbox_run.py`, `verification.golden_output_path`, `AGENTS.md`).
 * **Mandatory proof:** Must confirm `PASS` with `tools/verify.py` **before**, then `PASS` with both `tools/check_structure_equivalence.py` and `tools/verify.py` **immediately after** (abort and revert on any `FAIL`).
 
-## After a Run (Self-Evolving Loop — Planned in `AMO-31` & `AMO-32`)
-1. Distill any real failure → fix → `PASS` into a sanitized **Lesson Card** (zero lab code or paths).
-2. Engineer reviews privacy and opens a PR into `knowledge_base/lessons/`.
+## After a Run (Self-Evolving Loop — Sanitizer `Ready` (`AMO-31`); MCP Lesson Tools `Planned` (`AMO-32`))
+1. Distill any real `FAIL` → fix → `PASS` into a sanitized **Lesson Card** (`.agents/skills/distill-lesson/SKILL.md` + `tools/check_lesson.py`) with zero lab code, local paths, or secrets.
+2. Engineer confirms privacy (`reviewed: true`), rebuilds `knowledge_base/index.json`, and opens a PR into `knowledge_base/lessons/`.
 3. Merged lessons are served read-only via the AMOHC MCP Server (`amohcmcp.vercel.app` / offline `stdio`).
