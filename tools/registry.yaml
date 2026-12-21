@@ -60,8 +60,8 @@ tools:
       - mpi
       - openmp
       - slurm
-    purpose: "Scan a legacy codebase read-only for license, build system, compilers, and MPI/OpenMP/Slurm flags, emit smart onboarding recommendations and interactive questions, and draft connector.yaml + progress.md."
-    cli: "python tools/setup_adapter.py {scan <repo> [--json] | draft --repo <repo> --name <project> [--atol <tol>] [--rtol <tol>] [--confirm-license]}"
+    purpose: "Scan a legacy codebase read-only for license, build system, compilers, C/Fortran/MPI/FFTW/BLAS/LAPACK dependencies, CI/arch/input hints, and live host/sandbox readiness (--probe-env), emit smart onboarding recommendations, and draft connector.yaml + progress.md."
+    cli: "python tools/setup_adapter.py {scan <repo> [--probe-env] [--target <stack>] [--json] | draft --repo <repo> --name <project> [--probe-env] [--out-of-tree] [--atol <tol>] [--rtol <tol>] [--confirm-license]}"
     inputs:
       - "legacy repository directory or source file"
     outputs:
@@ -355,3 +355,28 @@ tools:
       0: "PASS (dry-run bundle valid or PR branch/PR processed)"
       1: "FAIL (privacy leak, schema error, unconfirmed --create-pr, dirty repo, or git error)"
       2: "Usage error or missing input/dependency"
+
+  - name: check_env
+    script: tools/check_env.py
+    scope: core
+    role: manager
+    contract_compliant: true
+    supports_sandbox: false
+    capabilities:
+      - env-preflight
+      - sandbox-probe
+      - toolchain-check
+      - runtime-check
+      - bootstrap-script
+      - json-output
+    purpose: "One-shot probe of host/Docker/Podman/WSL toolchains, MPI/FFTW/BLAS/LAPACK libraries, and runnable Python frameworks (including OS policy blocks)."
+    cli: "python tools/check_env.py [--connector <connector.yaml>] [--deps mpi,fftw3,blas,lapack] [--target <stack>] [--write-bootstrap <path>] [--strict] [--json]"
+    inputs:
+      - "optional connector.yaml, requested --deps list, optional --target framework"
+    outputs:
+      - "Structured host/sandbox/library/Python readiness report, blockers, and one-shot setup commands"
+      - "Optional executable setup shell script when --write-bootstrap is passed"
+    exit_codes:
+      0: "PASS (environment report complete; no blockers unless non-strict)"
+      1: "FAIL (--strict enabled and environment blockers detected, or safety boundary violated)"
+      2: "Usage error or missing dependency"

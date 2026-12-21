@@ -1,12 +1,27 @@
 FROM python:3.12-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential gfortran \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        gfortran \
+        make \
+        cmake \
+        pkg-config \
+        openmpi-bin \
+        libopenmpi-dev \
+        libfftw3-dev \
+        libblas-dev \
+        liblapack-dev \
+        git \
     && rm -rf /var/lib/apt/lists/*
+
+ENV OMPI_ALLOW_RUN_AS_ROOT=1 \
+    OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
+    OMPI_MCA_btl_vader_single_copy_mechanism=none
 
 WORKDIR /workspace
 COPY requirements-dev.txt /tmp/requirements-dev.txt
-RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt \
+RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt scipy \
     && rm -f /tmp/requirements-dev.txt
 
 RUN groupadd -g 1000 amohc \

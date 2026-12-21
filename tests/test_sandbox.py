@@ -220,3 +220,59 @@ def test_sandbox_commands_forward_env(tmp_path: Path) -> None:
     )
     assert wsl_cmd[:3] == ["wsl", "-e", "bash"]
     assert "export OMP_NUM_THREADS=4 && ./app" in wsl_cmd[-1]
+
+
+def test_sandbox_exposes_amohc_legacy_dir_and_stages_safely(tmp_path: Path, monkeypatch) -> None:
+    """Containers expose AMOHC_LEGACY_DIR and stage_legacy_source copies read-only repos safely."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    ext_legacy = tmp_path / "external_solver"
+    (ext_legacy / ".git").mkdir(parents=True)
+    (ext_legacy / ".git" / "config").write_text("secret", encoding="utf-8")
+    (ext_legacy / "Makefile").write_text("all:\n\techo ok\n", encoding="utf-8")
+    (ext_legacy / "solver.f90").write_text("program s\nend program s\n", encoding="utf-8")
+
+    cmd = sandbox_run.build_container_command(
+        "docker",
+        "make",
+        workspace_root=ws,
+        working_dir=ws,
+        legacy_path=ext_legacy,
+    )
+    assert "AMOHC_LEGACY_DIR=/legacy_ro" in cmd
+
+    staged = sandbox_run.stage_legacy_source(
+        ext_legacy,
+        ws / "work" / "proj" / "legacy_build",
+        workspace_root=ws,
+    )
+    assert (staged / "Makefile").is_file()
+    assert (staged / "solver.f90").is_file()
+    assert not (staged / ".git").exists()
+
+    with pytest.raises(ValueError, match="read-only legacy_path"):
+        sandbox_run.stage_legacy_source(ext_legacy, ext_legacy / "sub_build", workspace_root=tmp_path)
+
+    with pytest.raises(ValueError, match="inside workspace"):
+        sandbox_run.stage_legacy_source(ext_legacy, tmp_path / "escape_build", workspace_root=ws)
+
+    # verify._run_shell_command forwards AMOHC_LEGACY_DIR automatically for WSL
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(verify, "resolve_backend", lambda _b: "wsl")
+    monkeypatch.setattr(
+        verify,
+        "run_in_sandbox",
+        lambda _cmd, **kw: (captured.update(kw) or sandbox_run.SandboxResult(0, "ok", "", 0.01, "wsl", False)),
+    )
+    res, err = verify._run_shell_command(
+        "echo $AMOHC_LEGACY_DIR",
+        ws,
+        10.0,
+        "test",
+        workspace_root=ws,
+        sandbox_backend="wsl",
+        legacy_path=ext_legacy,
+    )
+    assert err is None and res is not None
+    assert "AMOHC_LEGACY_DIR" in (captured.get("env") or {})
+

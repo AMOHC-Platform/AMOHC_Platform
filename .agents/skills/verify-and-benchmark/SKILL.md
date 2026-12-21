@@ -15,11 +15,11 @@ Before running verification, confirm none of these protected assets were modifie
 * `verification.atol` and `verification.rtol` in `connector.yaml` (only a human engineer may change tolerances)
 
 ## 2. Validate Config & Run Verification
-1. Validate the connector configuration first:
+1. Validate the connector configuration first (and run `python tools/check_env.py --connector <path/to/connector.yaml> --json` if an environment, compiler, or Python package failure occurs):
    ```bash
    python tools/check_connector.py <path/to/connector.yaml>
    ```
-2. If `execution.modern_build_cmd` is non-empty, build the modern target inside `execution.working_dir`.
+2. Build commands inside `--sandbox` automatically expose `$AMOHC_LEGACY_DIR` (container `/legacy_ro` or WSL path) so out-of-tree `Makefile`/`CMake` steps can build into `work/<project>/` without modifying `project.legacy_path`. If `execution.modern_build_cmd` is non-empty, configure it rather than mutating legacy sources.
 3. Run the AMOHC verifier (always add `--sandbox` on Windows or when host compilers/OS security policies differ from the target runtime):
    ```bash
    python tools/verify.py <path/to/connector.yaml>

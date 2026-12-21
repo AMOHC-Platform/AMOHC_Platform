@@ -167,6 +167,7 @@ def build_container_command(
         except ValueError:
             target_mount = "/legacy_ro"
         args.extend(["-v", f"{leg_abs}:{target_mount}:ro"])
+        args.extend(["-e", f"AMOHC_LEGACY_DIR={target_mount}"])
 
     if env:
         for key, value in env.items():
@@ -273,12 +274,56 @@ def run_in_sandbox(
     )
 
 
+def stage_legacy_source(
+    legacy_path: Path,
+    dest_dir: Path,
+    *,
+    workspace_root: Path | None = None,
+    clean: bool = True,
+) -> Path:
+    """Safely copy read-only legacy sources into a writable out-of-tree build directory."""
+    import shutil
+
+    leg_abs = legacy_path.resolve()
+    if not leg_abs.is_dir():
+        raise ValueError(f"Legacy source directory not found: {legacy_path}")
+
+    dest_abs = dest_dir.resolve()
+    if dest_abs == leg_abs or dest_abs.is_relative_to(leg_abs):
+        raise ValueError(
+            f"Refusing to stage build copy inside read-only legacy_path: {dest_abs}"
+        )
+    if workspace_root is not None:
+        ws_abs = workspace_root.resolve()
+        if dest_abs == ws_abs or not dest_abs.is_relative_to(ws_abs):
+            raise ValueError(
+                f"Staged build directory must live strictly inside workspace `{ws_abs}`: {dest_abs}"
+            )
+
+    if clean and dest_abs.exists():
+        shutil.rmtree(dest_abs)
+    dest_abs.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(
+        leg_abs,
+        dest_abs,
+        symlinks=True,
+        ignore=shutil.ignore_patterns(".git", "__pycache__"),
+        dirs_exist_ok=not clean,
+    )
+    return dest_abs
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run commands in an AMOHC sandbox (Docker/Podman/WSL).")
     parser.add_argument("--cmd", help="Shell command to execute inside the sandbox")
     parser.add_argument("--backend", default="auto", choices=ALL_BACKENDS, help="Sandbox backend")
     parser.add_argument("--workdir", default=".", help="Working directory on host")
     parser.add_argument("--legacy-path", default=None, help="Optional legacy path to mount read-only")
+    parser.add_argument(
+        "--stage-legacy",
+        default=None,
+        help="Copy --legacy-path into this writable workspace subdirectory before running (or alone)",
+    )
     parser.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="Container image tag")
     parser.add_argument("--build-image", action="store_true", help="Build container image before running")
@@ -286,6 +331,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path.cwd()
+    legacy_path_obj = Path(args.legacy_path) if args.legacy_path else None
+    if args.stage_legacy:
+        if legacy_path_obj is None:
+            parser.error("--stage-legacy requires --legacy-path")
+        try:
+            staged = stage_legacy_source(
+                legacy_path_obj,
+                Path(args.stage_legacy),
+                workspace_root=root,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        print(f"PASS: Staged read-only legacy copy to {staged}.")
+        if not args.cmd and not args.build_image:
+            return 0
+
     if args.build_image:
         try:
             engine = resolve_backend(args.backend if args.backend != "auto" else "auto", require_container=True)
@@ -301,7 +363,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     if not args.cmd:
-        parser.error("--cmd is required unless --build-image is used alone")
+        parser.error("--cmd is required unless --build-image or --stage-legacy is used alone")
+
+    wsl_env: dict[str, str] | None = None
+    if legacy_path_obj is not None:
+        try:
+            if resolve_backend(args.backend) == "wsl":
+                wsl_env = {"AMOHC_LEGACY_DIR": windows_to_wsl_path(legacy_path_obj.resolve())}
+        except RuntimeError:
+            pass
 
     try:
         result = run_in_sandbox(
@@ -311,7 +381,8 @@ def main(argv: list[str] | None = None) -> int:
             backend=args.backend,
             timeout_seconds=args.timeout,
             image=args.image,
-            legacy_path=Path(args.legacy_path) if args.legacy_path else None,
+            legacy_path=legacy_path_obj,
+            env=wsl_env,
             require_container=args.require_container,
         )
     except (RuntimeError, ValueError) as exc:
