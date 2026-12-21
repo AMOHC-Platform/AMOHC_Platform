@@ -8,9 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-- Fortran 90 (`gfortran`) benchmark (`heat1d_f90`), multi-file dependency mapper (`tools/map_deps.py`), and Knowledge Base validator (`tools/check_knowledge.py`).
-- Make/MPI/OpenMP multi-file verification, interactive `setup-adapter` skill, extensible tool harness (`tools/registry.yaml`), and `nsCouette` pilot adapter.
-- Local Migration Management Environment (`MME`) Kanban UI (`tools/mme_board.py`, `tools/mme_server.py`, `.agents/roles/manager.md`), read-only AMOHC MCP Server (`mcp_server/` with `stdio`, HTTP, Vercel serverless `https://amohcmcp.vercel.app`, rate limits, input caps, payload-free audit logging, and optional Bearer auth hook), and Self-Evolving Central Brain (`search_lessons`, `get_lesson`).
+- Local Migration Management Environment (`MME`) Kanban UI (`tools/mme_board.py`, `tools/mme_server.py`, `.agents/roles/manager.md`, `.agents/skills/mme-manager/SKILL.md`), read-only AMOHC MCP Server (`mcp_server/` with `stdio`, HTTP, Vercel serverless `https://amohcmcp.vercel.app`, rate limits, input caps, payload-free audit logging, and optional Bearer auth hook), and Self-Evolving Central Brain (`tools/check_lesson.py`, `distill-lesson`, `search_lessons`, `get_lesson`).
+
+---
+
+## [0.2.0] - 2026-12-21
+
+### Added
+- **Fortran 90 Support & Benchmark (`AMO-16`):**
+  - Added `gfortran` support in `docker/Dockerfile.sandbox` and the `heat1d_f90` benchmark (`examples/heat1d_f90/`) with golden baseline, verified Python port, and planted-bug fixture (`FAIL`).
+- **Multi-File Dependency Mapper & Knowledge Validator (`AMO-13`, `AMO-23`):**
+  - Added `tools/map_deps.py` for Fortran 77/90 and multi-file C dependency graphs + bottom-up porting order (`tests/test_map_deps.py`).
+  - Added `tools/check_knowledge.py` and `knowledge_base/` schemas enforcing source line citations, answered open questions, and `human_confirmed: true` (`tests/test_check_knowledge.py`).
+- **Make, MPI/OpenMP & Multi-File Verification (`AMO-18`):**
+  - Extended `connectors/_template/connector.yaml`, `tools/check_connector.py`, `tools/sandbox_run.py`, and `tools/verify.py` with `execution.env`, `execution.slurm_script`, and multi-file `verification.outputs` (`tests/test_verify.py`).
+- **Interactive `setup-adapter` Skill (`AMO-19`):**
+  - Added `tools/setup_adapter.py` and `.agents/skills/setup-adapter/SKILL.md` to scan `Makefile`, `CMakeLists.txt`, Slurm scripts, compilers, and `LICENSE`, draft `connector.yaml` + `progress.md`, and pause for human confirmation.
+- **Benchmark Suite & Regression Scoreboard (`AMO-20`):**
+  - Added `tools/run_benchmarks.py` and `benchmarks/RESULTS.md` wired into `.github/workflows/ci.yml` to enforce `0` false passes across C and Fortran benchmarks.
+- **Tool Harness Standard, `create-tool` & Cross-Tool Compatibility (`AMO-17`, `AMO-29`, `AMO-30`, `AMO-35`):**
+  - Added `tools/registry.yaml`, `tools/_template.py`, `tools/eval_harness.py`, `docs/contributing-tools.md`, `.agents/skills/create-tool/SKILL.md`, `execution.submit_cmd` / `verification.extractor_cmd` hooks, `Structurer` role (`tools/check_structure_equivalence.py`), and `CLAUDE.md` bridge for Claude Code + Antigravity.
 
 ---
 
