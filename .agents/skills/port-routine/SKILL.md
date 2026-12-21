@@ -23,8 +23,9 @@ Never port a routine unless a human engineer has reviewed its scope and approved
 * **Otherwise (projects using `progress.md`):**
   Read the project's `progress.md` and verify the target `Task ID` row has `Human Approved: yes` (and status `approved`). If it is still `no` or `needs_review`, present your understanding of the routine to the engineer and wait for approval before writing modern code.
 
-## 3. Understand Before Coding (Read-Only Legacy)
-1. **Never edit, overwrite, or delete anything inside `project.legacy_path`.**
+## 3. Understand & Check Central Brain Before Coding (Read-Only Legacy)
+1. **Consult AMOHC's Central Brain first:** Query `search_lessons` (via the connected AMOHC MCP server) or read `knowledge_base/index.json` locally for `project.legacy_language` and `project.target_language` to catch known numerical or indexing pitfalls before writing code.
+2. **Never edit, overwrite, or delete anything inside `project.legacy_path`.**
 2. Read the routine and record in `progress.md` (or `knowledge/`):
    * Exact source file and line range (e.g., `L12-L48`)
    * Inputs, outputs, array shapes/indexing (e.g., 1-based Fortran vs. 0-based Python), and units

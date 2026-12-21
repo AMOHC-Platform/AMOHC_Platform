@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -14,6 +15,8 @@ from mcp_server import DEFAULT_MCP_URL, FRAMEWORK_VERSION, KB_VERSION, SCHEMA_VE
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 ALLOWED_TEMPLATE_PROFILES = ("default", "mpi")
+DEFAULT_LESSON_SEARCH_LIMIT = 10
+MAX_LESSON_SEARCH_LIMIT = 25
 
 
 def _validate_slug(value: Any, label: str) -> str:
@@ -207,3 +210,111 @@ def get_doc(slug: str) -> dict[str, Any]:
         "title": _extract_markdown_heading(text, cleaned),
         "content": text,
     }
+
+
+def _load_reviewed_lesson_index() -> list[dict[str, Any]]:
+    index_path = REPO_ROOT / "knowledge_base" / "index.json"
+    if not index_path.is_file():
+        return []
+    raw = json.loads(index_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return []
+    lessons = raw.get("lessons", [])
+    if not isinstance(lessons, list):
+        return []
+    return [entry for entry in lessons if isinstance(entry, dict) and entry.get("reviewed") is True]
+
+
+def _load_lesson_file(rel_path: str) -> dict[str, Any] | None:
+    lessons_dir = (REPO_ROOT / "knowledge_base" / "lessons").resolve()
+    candidate = (REPO_ROOT / rel_path).resolve()
+    try:
+        candidate.relative_to(lessons_dir)
+    except ValueError:
+        return None
+    if not candidate.is_file():
+        return None
+    data = yaml.safe_load(candidate.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("reviewed") is not True:
+        return None
+    return data
+
+
+def search_lessons(
+    language: str | None = None,
+    topic: str | None = None,
+    limit: int = DEFAULT_LESSON_SEARCH_LIMIT,
+) -> dict[str, Any]:
+    """Search reviewed Lesson Cards in knowledge_base/index.json by language and/or topic."""
+    if language is not None and not isinstance(language, str):
+        raise ValueError("`language` must be a string.")
+    if topic is not None and not isinstance(topic, str):
+        raise ValueError("`topic` must be a string.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > MAX_LESSON_SEARCH_LIMIT:
+        raise ValueError(f"`limit` must be an integer between 1 and {MAX_LESSON_SEARCH_LIMIT}.")
+
+    lang_filter = language.strip().lower() if language else ""
+    topic_filter = topic.strip().lower() if topic else ""
+
+    matches: list[dict[str, Any]] = []
+    for entry in _load_reviewed_lesson_index():
+        entry_langs = [str(item).strip().lower() for item in entry.get("languages", []) if str(item).strip()]
+        if lang_filter and lang_filter not in entry_langs:
+            continue
+
+        rel_file = str(entry.get("file", "")).strip()
+        card = _load_lesson_file(rel_file) if rel_file else None
+        if card is None:
+            continue
+
+        if topic_filter:
+            haystack = " ".join(
+                [
+                    str(entry.get("id", "")),
+                    str(entry.get("topic", "")),
+                    str(card.get("symptom", "")),
+                    str(card.get("root_cause", "")),
+                    str(card.get("rule", "")),
+                ]
+            ).lower()
+            if topic_filter not in haystack:
+                continue
+
+        matches.append(
+            {
+                "id": str(card.get("id") or entry.get("id", "")),
+                "topic": str(card.get("topic") or entry.get("topic", "")),
+                "languages": list(card.get("languages") or entry.get("languages", [])),
+                "rule": str(card.get("rule", "")),
+                "source_pr": str(card.get("source_pr", "")),
+                "reviewed": True,
+            }
+        )
+
+    return {
+        "lessons": matches[:limit],
+        "total": len(matches),
+        "limit": limit,
+    }
+
+
+def get_lesson(lesson_id: str) -> dict[str, Any]:
+    """Return a full reviewed Lesson Card by ID."""
+    cleaned = _validate_slug(lesson_id, "id")
+    for entry in _load_reviewed_lesson_index():
+        if str(entry.get("id", "")).strip() == cleaned:
+            rel_file = str(entry.get("file", "")).strip()
+            card = _load_lesson_file(rel_file) if rel_file else None
+            if card is not None:
+                return {
+                    "id": str(card.get("id") or cleaned),
+                    "topic": str(card.get("topic", "")),
+                    "languages": list(card.get("languages", [])),
+                    "symptom": str(card.get("symptom", "")),
+                    "root_cause": str(card.get("root_cause", "")),
+                    "rule": str(card.get("rule", "")),
+                    "regression_check": str(card.get("regression_check", "")),
+                    "source_pr": str(card.get("source_pr", "")),
+                    "reviewed": True,
+                }
+    raise FileNotFoundError(f"Unknown reviewed lesson: {cleaned}")

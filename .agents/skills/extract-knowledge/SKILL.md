@@ -14,7 +14,8 @@ description: Reusable step-by-step technique for extracting purpose, inputs, out
 3. **Never edit, overwrite, or delete anything inside `project.legacy_path`.**
 
 ## 2. Extract Structured Knowledge Per Routine
-For each routine, record in `knowledge/` (`knowledge.json` / Markdown summary) and `progress.md`:
+1. **Check known pitfalls first:** Query `search_lessons` (via the connected AMOHC MCP server) or read `knowledge_base/index.json` locally for `project.legacy_language` and `project.target_language` so known indexing, `NaN`/`Inf`, or numerical gotchas are flagged early.
+2. For each routine, record in `knowledge/` (`knowledge.json` / Markdown summary) and `progress.md`:
 * **Source location:** Exact file path and line range (`<file>:<L1-L2>`)
 * **Purpose:** Short plain-English explanation of what the routine computes
 * **Inputs & Outputs:** Parameter names, types, array shapes, indexing conventions (1-based vs. 0-based), and physical units
