@@ -8,8 +8,8 @@ description: Distill a real failure-to-fix discovery into a sanitized Lesson Car
 > **Used by:** `Verifier`, `Optimizer`, `Manager`, or post-run review (`knowledge_base/README.md`)  
 > **Always-on laws:** `AGENTS.md`
 
-## 1. When to Distill a Lesson Card
-1. Only trigger after a real **`FAIL` → root-cause fix → `PASS`** cycle (verified with `tools/verify.py` or `tools/run_benchmarks.py`) uncovers a **universal, reusable** scientific, compiler, numerical, or porting lesson.
+## 1. When to Distill a Lesson Card (Proactive Detection)
+1. Proactively trigger whenever a real **`FAIL` → root-cause fix → `PASS`** cycle (verified with `tools/verify.py` or `tools/run_benchmarks.py`) uncovers a **universal, reusable** scientific, compiler, numerical, or porting lesson—even if the user did not explicitly ask to save a lesson.
 2. Skip trivial typos or one-off quirks specific to a single lab repository.
 
 ## 2. Draft a Universal, Zero-Leak Lesson Card
@@ -47,14 +47,19 @@ reviewed: false
    * The rule and regression check are accurate and worth adding to `knowledge_base/lessons/`.
 2. Wait for explicit human approval (`yes`) before flipping `reviewed: true` and copying to `knowledge_base/lessons/<id>.yaml`.
 
-## 5. Rebuild Index, Verify & Open PR
-1. Move the human-approved card into `knowledge_base/lessons/<id>.yaml` with `reviewed: true` and `source_pr` populated.
-2. Validate all cards and rebuild `knowledge_base/index.json`:
+## 5. Stage PR Bundle, Open Pull Request & Rebuild Index
+1. Preview and stage the clean PR bundle safely first (`--dry-run`):
+   ```bash
+   python tools/contribute_pr.py --kind lesson --lesson <approved_card.yaml> --connector <path/to/connector.yaml> --stage-dir <work_dir>/contributions/<id> --json
+   ```
+2. After human approval (`reviewed: true`) and confirmation to submit, automatically branch, rebuild `knowledge_base/index.json`, push, and open a draft Pull Request via GitHub CLI:
+   ```bash
+   python tools/contribute_pr.py --kind lesson --lesson <approved_card.yaml> --connector <path/to/connector.yaml> --stage-dir <work_dir>/contributions/<id> --create-pr --human-confirmed --json
+   ```
+   *(If offline or `gh` CLI is unauthenticated, hand the generated `PR_DRAFT.md`, `CONTRIBUTION_MANIFEST.json`, and exact `git` / `gh pr create` commands cleanly to the engineer.)*
+3. Confirm verification passes:
    ```bash
    python tools/check_lesson.py --rebuild-index --json
-   ```
-3. Confirm the full verification suite passes before committing on a dedicated branch and opening a Pull Request into `knowledge_base/lessons/`:
-   ```bash
    pytest -v
    python tools/eval_harness.py
    ```

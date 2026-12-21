@@ -43,7 +43,12 @@ description: Check tools/registry.yaml, ask/read MME approval for adapter-local 
    python tools/eval_harness.py
    ```
 
-## 5. Register Core Tools & Draft Auto-PR (`reusable_auto_pr`)
+## 5. Register Core Tools & Automate Auto-PR (`reusable_auto_pr`)
 1. If adding a reusable core tool in `tools/`, register it in `tools/registry.yaml` (with `name`, `script`, `scope`, `role`, `capabilities`, `purpose`, `cli`, `inputs`, `outputs`, `exit_codes`) so `tools/eval_harness.py` passes 1-to-1 sync.
-2. Confirm with the human engineer that **zero** private lab code, data, or host paths are included.
-3. On a dedicated branch (`feat/tool-<tool>`), stage only the tool, `tools/registry.yaml`, and `tests/test_<tool>.py`, commit cleanly, confirm before pushing, and create a draft Pull Request (or hand the engineer the ready PR title/body) for review.
+2. Confirm with the human engineer via an interactive multiple-choice prompt that **zero** private lab code, data, secrets, or host paths are included.
+3. Stage and open the contribution Pull Request automatically with `tools/contribute_pr.py`:
+   ```bash
+   python tools/contribute_pr.py --kind tool --tool-file tools/<tool>.py --test-file tests/test_<tool>.py --registry-entry <entry.yaml> --connector <path/to/connector.yaml> --stage-dir <work_dir>/contributions/<tool> --dry-run --json
+   python tools/contribute_pr.py --kind tool --tool-file tools/<tool>.py --test-file tests/test_<tool>.py --registry-entry <entry.yaml> --connector <path/to/connector.yaml> --stage-dir <work_dir>/contributions/<tool> --create-pr --human-confirmed --json
+   ```
+   *(If `gh` CLI is unauthenticated or offline, provide the generated `PR_DRAFT.md` and `CONTRIBUTION_MANIFEST.json` bundle to the engineer.)*

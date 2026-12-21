@@ -52,7 +52,7 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "verification.golden_output_path",
             "AGENTS.md",
         ),
-        "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN"),
+        "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN", "contribute_pr.py"),
         "mme-manager": (
             "check_connector.py",
             "mme_server.py",
@@ -60,6 +60,7 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "check-approved",
             "approved_by_human == true",
             "interactive multiple-choice",
+            "contribute_pr.py",
         ),
         "create-tool": (
             "tools/registry.yaml",
@@ -70,9 +71,11 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "NaN",
             "tool_requests.json",
             "mme_server.py",
+            "contribute_pr.py",
         ),
         "distill-lesson": (
             "tools/check_lesson.py",
+            "tools/contribute_pr.py",
             "knowledge_base/index.json",
             "reviewed: true",
             "interactive multiple-choice",

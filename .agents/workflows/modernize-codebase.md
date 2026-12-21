@@ -25,7 +25,8 @@ After `Verifier` confirms `PASS` (and if ported files became scattered across fl
 * **Strict guardrails:** Zero edits to equations, constants, logic, tolerances, or protected files (`project.legacy_path`, `tools/verify.py`, `tools/sandbox_run.py`, `verification.golden_output_path`, `AGENTS.md`).
 * **Mandatory proof:** Must confirm `PASS` with `tools/verify.py` **before**, then `PASS` with both `tools/check_structure_equivalence.py` and `tools/verify.py` **immediately after** (abort and revert on any `FAIL`).
 
-## After a Run (Self-Evolving Loop)
-1. Distill any real `FAIL` → fix → `PASS` into a sanitized **Lesson Card** (`.agents/skills/distill-lesson/SKILL.md` + `tools/check_lesson.py`) with zero lab code, local paths, or secrets.
-2. Engineer confirms privacy (`reviewed: true`), rebuilds `knowledge_base/index.json`, and opens a PR into `knowledge_base/lessons/`.
-3. Merged lessons are served read-only via the AMOHC MCP Server (`search_lessons` and `get_lesson` over HTTP `/mcp` or offline `stdio`).
+## After a Run (Proactive Self-Evolving Loop)
+1. **Proactively spot upstream improvements (even unprompted):** After completing verification (`PASS`) or building an approved `reusable_auto_pr` tool, `Verifier` and `Manager` check whether a real `FAIL` → fix → `PASS` discovery or domain-agnostic tool can help future runs.
+2. **Sanitize & preview safely:** Draft a universal Lesson Card (`.agents/skills/distill-lesson/SKILL.md`, `tools/check_lesson.py`) or core tool (`.agents/skills/create-tool/SKILL.md`) and validate zero leaks with `python tools/contribute_pr.py --dry-run`.
+3. **Human privacy confirmation → automated PR:** Present one concise interactive confirmation popup so the engineer verifies zero private code/paths exist, then run `python tools/contribute_pr.py --create-pr --human-confirmed` to rebuild `knowledge_base/index.json` and open a draft PR (or stage `PR_DRAFT.md` offline).
+4. Merged lessons become searchable read-only via the AMOHC MCP Server (`search_lessons` and `get_lesson` over HTTP `/mcp` or offline `stdio`).

@@ -46,3 +46,7 @@ When verifying a planted-bug fixture, confirm `tools/verify.py` prints **`FAIL`*
 ## 5. Record Results & Speed Comparison
 1. Record the `PASS` / `FAIL` status, `max_diff`, legacy runtime, modern runtime, and speedup (`legacy / modern`) in the project's `progress.md` (and `board.json` if present).
 2. Mark the routine's `Status` as `verified` only after all checks pass.
+
+## 6. Proactive Evolution Check (After `FAIL` → Fix → `PASS`)
+1. Even when the user did not ask explicitly, if resolving a failure uncovered a subtle universal numerical, compiler, or array-layout pitfall, finish logging the `PASS`, then draft & pre-check a sanitized Lesson Card with `tools/check_lesson.py` and offer a quick **interactive multiple-choice confirmation** to open a draft PR via `.agents/skills/distill-lesson/SKILL.md` and `tools/contribute_pr.py`.
+2. Never send unreviewed drafts or private lab identifiers externally.

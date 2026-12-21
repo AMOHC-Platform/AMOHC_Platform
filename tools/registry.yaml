@@ -328,3 +328,30 @@ tools:
       0: "PASS (all static, replay, and red-team safety evals passed)"
       1: "FAIL (wiring drift, replay failure, or safety bypass detected)"
       2: "Usage error or missing dependency"
+
+  - name: contribute_pr
+    script: tools/contribute_pr.py
+    scope: core
+    role: manager
+    contract_compliant: true
+    supports_sandbox: false
+    capabilities:
+      - git-pr
+      - github-cli
+      - central-brain
+      - create-tool
+      - privacy-sanitizer
+      - hitl-gate
+      - json-output
+    purpose: "Validate, sanitize, stage, and automatically open Pull Requests for distilled Lesson Cards and reusable core tools with strict human confirmation and zero-leak gates."
+    cli: "python tools/contribute_pr.py --kind {lesson|tool} [--lesson <yaml> | --tool-file <py>] [--stage-dir <dir>] [--create-pr --human-confirmed] [--json]"
+    inputs:
+      - "sanitized Lesson Card YAML or reusable Python tool/test/registry entry"
+      - "optional connector.yaml / knowledge.json for project leak checks"
+    outputs:
+      - "PR_DRAFT.md + CONTRIBUTION_MANIFEST.json (when --stage-dir is set)"
+      - "Git branch commit, push, and Pull Request URL (when --create-pr --human-confirmed)"
+    exit_codes:
+      0: "PASS (dry-run bundle valid or PR branch/PR processed)"
+      1: "FAIL (privacy leak, schema error, unconfirmed --create-pr, dirty repo, or git error)"
+      2: "Usage error or missing input/dependency"

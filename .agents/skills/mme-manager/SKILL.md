@@ -60,3 +60,7 @@ description: Orchestrate the local MME Kanban board and specialist subagents wit
    * `verifier` (`.agents/roles/verifier.md` + `.agents/skills/verify-and-benchmark/SKILL.md`) for strict `PASS`/`FAIL` verification and speed benchmarking.
    * `optimizer` (`.agents/roles/optimizer.md`) only after `Verifier` confirms `PASS`.
 4. Mark a ticket `Verified` only after `Verifier` reports `PASS` with zero `NaN`/`Inf`/crashes/timeouts, then move to the next unblocked `Approved` ticket.
+
+## 5. Proactive Upstream Contribution Check
+1. After a verified `FAIL` → fix → `PASS` cycle or a completed `reusable_auto_pr` entry in `tool_requests.json`, proactively stage a clean PR preview with `python tools/contribute_pr.py --dry-run --json` even if the engineer did not manually request PR creation.
+2. Ask the engineer via one concise **interactive multiple-choice confirmation** (`Open draft PR now (Recommended)` / `Save local draft bundle only` / `Skip`) showing the exact sanitized files, and only run `tools/contribute_pr.py --create-pr --human-confirmed` after explicit confirmation.
