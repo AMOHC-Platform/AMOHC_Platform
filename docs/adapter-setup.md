@@ -31,15 +31,20 @@ project:
 
 execution:
   working_dir: "."                   # Directory where build and run commands execute
-  legacy_build_cmd: ""               # Optional compile command for legacy code
-  legacy_run_cmd: "./legacy_solver"  # Runs untouched legacy code for speed & baseline comparison
+  legacy_build_cmd: ""               # Optional compile command for legacy code (e.g., "make")
+  legacy_run_cmd: "./legacy_solver"  # Runs untouched legacy code (e.g., "mpirun -np 2 ./solver")
   modern_build_cmd: ""               # Optional compile command for modern code (blank for Python)
   modern_run_cmd: "python work/my_solver/modern/run.py"
+  env: {}                            # Optional env vars (e.g., OMP_NUM_THREADS: "2")
+  slurm_script: ""                   # Optional path to Slurm batch script
+  submit_cmd: ""                     # Optional scheduler/wrapper hook
   timeout_seconds: 30                # Kills hanging runs and marks FAIL if exceeded
 
 verification:
   golden_output_path: "work/my_solver/tests/golden_output.txt"
   actual_output_path: "stdout"       # "stdout" or path to output file produced by modern_run_cmd
+  outputs: []                        # Optional list of multi-file outputs (replaces single-file fields when non-empty)
+  extractor_cmd: ""                  # Optional adapter-local converter (e.g., HDF5/binary -> numbers)
   atol: 1.0e-6                       # Human-approved absolute tolerance (write 1.0e-6 with decimal!)
   rtol: 1.0e-6                       # Human-approved relative tolerance (write 1.0e-6 with decimal!)
   benchmark_runs: 3                  # Number of runs averaged for legacy vs. modern runtime
@@ -71,8 +76,37 @@ python tools/check_connector.py connectors/my_solver/connector.yaml
 
 ---
 
-## 4. Upcoming Adapter Extensions (Milestones 2 & 3)
+## 4. Make, MPI/OpenMP & Multi-File Outputs (`AMO-18`, `AMO-19`, `AMO-30`)
 
-- **Multi-file & MPI/OpenMP support (`AMO-18`):** `verification.outputs` list for checking multiple output files (e.g., `keThZ`, `torque`, `probes` in `nsCouette`) plus MPI/OpenMP environment settings.
-- **Interactive `setup-adapter` skill (**`Ready` (`AMO-19`)**):** Run `python tools/setup_adapter.py scan <repo>` and `python tools/setup_adapter.py draft --repo <repo> --name <project>` (guided by `.agents/skills/setup-adapter/SKILL.md`) to scan `Makefile`, `CMakeLists.txt`, Slurm scripts, compilers, and `LICENSE`, draft `connector.yaml` + `progress.md`, and pause for human license/tolerance confirmation.
-- **Adapter tool hooks (`AMO-29`, `AMO-30`):** Plug custom binary/HDF5 extractors or scheduler wrappers (`connectors/<project>/tools/`) into `connector.yaml` without modifying core `tools/verify.py`.
+For real HPC solvers that compile with `make` / `cmake`, use `mpirun` or OpenMP threads, and write multiple output files:
+
+```yaml
+execution:
+  working_dir: "work/my_mpi_solver"
+  legacy_build_cmd: "make -C /path/to/legacy"
+  legacy_run_cmd: "mpirun -np 2 ./solver.out"
+  modern_build_cmd: ""
+  modern_run_cmd: "mpirun -np 2 python modern/solver.py"
+  env:
+    OMP_NUM_THREADS: "2"
+  slurm_script: "run.slurm"
+  timeout_seconds: 120
+
+verification:
+  outputs:
+    - name: "energy"
+      golden_path: "tests/golden/energy.dat"
+      actual_path: "energy.dat"
+      atol: 1.0e-6
+      rtol: 1.0e-6
+    - name: "torque"
+      golden_path: "tests/golden/torque.dat"
+      actual_path: "torque.dat"
+  atol: 1.0e-6
+  rtol: 1.0e-6
+  benchmark_runs: 3
+```
+
+### Related Adapter Tools (Ready)
+- **Interactive `setup-adapter` skill (`AMO-19`):** Run `python tools/setup_adapter.py scan <repo>` and `python tools/setup_adapter.py draft --repo <repo> --name <project>` (guided by `.agents/skills/setup-adapter/SKILL.md`) to scan `Makefile`, `CMakeLists.txt`, Slurm scripts, compilers, and `LICENSE`, draft `connector.yaml` + `progress.md`, and pause for human license/tolerance confirmation.
+- **Adapter tool hooks (`AMO-29`, `AMO-30`):** Plug custom binary/HDF5 extractors (`verification.extractor_cmd`) or scheduler wrappers (`execution.submit_cmd`) from `connectors/<project>/tools/` into `connector.yaml` without modifying core `tools/verify.py`. See [Contributing Tools](contributing-tools.md).

@@ -12,7 +12,7 @@ $$|x_{\text{new}} - x_{\text{old}}| \le \text{atol} + \text{rtol} \times |x_{\te
 
 - **`atol` (Absolute Tolerance):** Handles values near zero where percentage comparison breaks down.
 - **`rtol` (Relative Tolerance):** Scales proportionally for large scientific magnitudes.
-- **Output Sources:** Supports both terminal output (`actual_output_path: "stdout"`) and file outputs (`actual_output_path: "path/to/result.txt"`). When no numbers are present in either output, `verify.py` falls back to exact trimmed text comparison.
+- **Output Sources:** Supports terminal output (`actual_output_path: "stdout"`), single file outputs (`actual_output_path: "path/to/result.txt"`), and **multi-file verification** (`verification.outputs` list of `{name, golden_path, actual_path, atol, rtol}` entries). Every listed file must exist, be non-empty, and pass its tolerances, and `execution.env` variables (such as `OMP_NUM_THREADS`) are forwarded to both local and `--sandbox` runs. When no numbers are present in either output, `verify.py` falls back to exact trimmed text comparison.
 
 ---
 
@@ -62,7 +62,24 @@ python tools/verify.py --sandbox --sandbox-backend wsl connectors/heat1d_c/conne
 
 ---
 
-## 5. Planted-Bug Checks & CI Anti-Cheat Locks
+## 5. Benchmark Suite & Regression Scoreboard (`AMO-20`)
+
+`tools/run_benchmarks.py` runs every C and Fortran benchmark (`heat1d_c`, `heat1d_f90`, plus their planted-bug fixtures) in one command and blocks regressions in CI:
+
+```bash
+# Run all benchmarks + planted-bug checks
+python tools/run_benchmarks.py
+
+# Run inside the sandbox (e.g., WSL or Docker)
+python tools/run_benchmarks.py --sandbox --sandbox-backend wsl
+```
+
+- Clean benchmarks **must `PASS`**, and every planted-bug fixture **must `FAIL`** (`0` false passes allowed).
+- Results (bugs caught, false passes, runtime, and speedups) are recorded in `benchmarks/RESULTS.md`.
+
+---
+
+## 6. Planted-Bug Checks & CI Anti-Cheat Locks
 
 Written rules in `AGENTS.md` are backed by repository enforcement:
 - **GitHub Actions CI (`.github/workflows/ci.yml`):** On every PR and push to `main`, CI runs `pytest`, `check_connector.py`, clean `heat1d_c` verification (`PASS`), planted-bug verification (`examples/heat1d_c/tests/planted_bug_connector.yaml` — **must `FAIL`**), and a Docker sandbox build + verification smoke test.
