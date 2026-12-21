@@ -19,11 +19,14 @@ Coordinate the end-to-end modernization workflow (`.agents/workflows/modernize-c
 
 ## Skills Used (HOW)
 * `.agents/skills/mme-manager/SKILL.md`
+* `.agents/skills/distill-lesson/SKILL.md`
+* `.agents/skills/create-tool/SKILL.md`
 
 ## Tools Used
 * `tools/check_connector.py`
 * `tools/mme_board.py` (`generate`, `list-pending`, `validate`, `check-approved`, `wait-approved`, `move`)
 * `tools/mme_server.py`
+* `tools/contribute_pr.py`
 
 ## Handoff
 Dispatch each `Approved` ticket to its assigned specialist role (`mapper`, `extractor`, `porter`, `structurer`, `verifier`, or `optimizer`) and verify completion via `Verifier` before advancing dependent tickets.

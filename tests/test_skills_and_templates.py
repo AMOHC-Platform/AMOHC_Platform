@@ -52,7 +52,7 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "verification.golden_output_path",
             "AGENTS.md",
         ),
-        "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN"),
+        "verify-and-benchmark": ("check_connector.py", "verify.py", "NaN", "contribute_pr.py"),
         "mme-manager": (
             "check_connector.py",
             "mme_server.py",
@@ -60,6 +60,7 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "check-approved",
             "approved_by_human == true",
             "interactive multiple-choice",
+            "contribute_pr.py",
         ),
         "create-tool": (
             "tools/registry.yaml",
@@ -70,9 +71,11 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "NaN",
             "tool_requests.json",
             "mme_server.py",
+            "contribute_pr.py",
         ),
         "distill-lesson": (
             "tools/check_lesson.py",
+            "tools/contribute_pr.py",
             "knowledge_base/index.json",
             "reviewed: true",
             "interactive multiple-choice",
@@ -164,14 +167,40 @@ def test_roles_and_workflows_folders_are_separated() -> None:
 
 
 def test_claude_md_bridges_to_agents_without_hardcoding() -> None:
-    """CLAUDE.md must point Claude Code cleanly to AGENTS.md and .agents/ without project hardcoding."""
+    """CLAUDE.md must point Claude Code cleanly to AGENTS.md and runtime rules without dev/project noise."""
     claude_md = REPO_ROOT / "CLAUDE.md"
     assert claude_md.is_file()
     content = claude_md.read_text(encoding="utf-8")
     assert "@AGENTS.md" in content
-    assert "@.agents/rules/git-amo-conventions.md" in content
+    assert "@.agents/rules/modernization-safety.md" in content
+    assert "git-amo-conventions" not in content
     assert ".agents/skills/" in content
+    assert "distill-lesson" in content
     assert "--sandbox" in content
     assert "mme_server.py" in content
-    assert "interactive multiple-choice" in lowered if (lowered := content.lower()) else False
+    lowered = content.lower()
+    assert "interactive multiple-choice" in lowered
     assert "heat1d" not in lowered and "nscouette" not in lowered
+    assert "amo-" not in lowered and "linear" not in lowered
+
+
+def test_runtime_harness_separated_from_contributor_docs() -> None:
+    """Always-on runtime harness files must stay free of contributor AMO/Linear workflow clutter."""
+    assert (REPO_ROOT / "CONTRIBUTING.md").is_file()
+    assert not (REPO_ROOT / ".agents" / "rules" / "git-amo-conventions.md").exists()
+    assert (REPO_ROOT / ".agents" / "rules" / "modernization-safety.md").is_file()
+
+    runtime_files = [
+        REPO_ROOT / "AGENTS.md",
+        REPO_ROOT / "CLAUDE.md",
+        *(REPO_ROOT / ".agents" / "rules").glob("*.md"),
+        *(REPO_ROOT / ".agents" / "roles").glob("*.md"),
+        *(REPO_ROOT / ".agents" / "workflows").glob("*.md"),
+        *(REPO_ROOT / ".agents" / "skills").glob("*/SKILL.md"),
+    ]
+    for path in runtime_files:
+        text = path.read_text(encoding="utf-8").lower()
+        assert "amo-" not in text, f"Unexpected contributor ticket ref in {path}"
+        assert "linear" not in text, f"Unexpected Linear reference in {path}"
+        assert "git-amo-conventions" not in text, f"Stale dev rule reference in {path}"
+        assert "heat1d" not in text and "nscouette" not in text, f"Hardcoded project in {path}"

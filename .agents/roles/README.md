@@ -9,10 +9,10 @@ AI coding editors automatically discover instructions here (Google Antigravity r
 * **`tools/`** — **Deterministic scripts (HANDS):** Python/CLI tools that check configs, map dependencies, verify numbers (`PASS`/`FAIL`), and run the local MME board.
 
 ## Roles Inventory
-* **`mapper.md`** — `Ready` (`AMO-14`, read-only file, routine, and dependency mapping)
-* **`extractor.md`** — `Ready` (`AMO-14`, read-only science, I/O, risk, and line-range extraction)
-* **`porter.md`** — `Ready` (`AMO-33`, converts one human-approved routine at a time)
-* **`verifier.md`** — `Ready` (`AMO-33`, verifies outputs, enforces strict `FAIL` rules, benchmarks speed)
-* **`optimizer.md`** — `Ready` (`AMO-14`, optimizes only after `Verifier` confirms `PASS`)
-* **`structurer.md`** — `Ready` (`AMO-35`, mirrors `project.legacy_path` layout inside `project.modern_output_path` with zero behavior/math changes)
-* **`manager.md`** — `Ready (AMO-25)` (reads `.agents/workflows/modernize-codebase.md` + `board.json` and dispatches approved tickets)
+* **`mapper.md`** — Read-only source file, routine, line-range, and dependency mapping
+* **`extractor.md`** — Read-only equation, I/O, numerical risk, and line-range extraction
+* **`porter.md`** — Converts one human-approved routine at a time into `project.modern_output_path`
+* **`verifier.md`** — Verifies numerical outputs (`atol`/`rtol`), enforces strict `FAIL` rules, and benchmarks speed
+* **`optimizer.md`** — Optimizes performance only after `Verifier` confirms `PASS`, then re-verifies
+* **`structurer.md`** — Mirrors `project.legacy_path` layout inside `project.modern_output_path` with zero behavior/math changes
+* **`manager.md`** — Coordinates `.agents/workflows/modernize-codebase.md`, local MME `board.json`, and approved specialist subagents

@@ -47,4 +47,4 @@ Review the scan summary from `tools/setup_adapter.py scan` (or inspect read-only
    python tools/check_connector.py connectors/<project_name>/connector.yaml
    ```
    Confirm it prints **`PASS`**.
-3. **Hard Stop — Human Confirmation Gate:** Present the drafted `connector.yaml`, detected build/MPI/Slurm summary, proposed tolerances (`atol`, `rtol`), and `progress.md` to the engineer and **pause for explicit confirmation** before proceeding to `map-codebase` (and note launching the local MME Kanban board via `tools/mme_board.py` once available).
+3. **Hard Stop — Human Confirmation Gate:** Present the drafted `connector.yaml`, detected build/MPI/Slurm summary, proposed tolerances (`atol`, `rtol`), and `progress.md` to the engineer and **pause for explicit confirmation** before proceeding to `map-codebase` (and initialize the local MME Kanban board via `tools/mme_board.py`).

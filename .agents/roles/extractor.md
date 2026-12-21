@@ -17,7 +17,7 @@ Document the purpose, inputs, outputs, units, array indexing, equations, and num
 
 ## Tools Used
 * `tools/check_connector.py`
-* `tools/check_knowledge.py` *(when available)*
+* `tools/check_knowledge.py`
 
 ## Handoff
 Once routine knowledge is extracted and open questions are answered by the engineer, hand off to **`plan-port`** / **`Manager`** to create bottom-up tasks in `needs_review` (`Human Approved: no`).

@@ -13,11 +13,13 @@ Independently verify converted modern code against trusted golden outputs, enfor
 
 ## Skills Used (HOW)
 * `.agents/skills/verify-and-benchmark/SKILL.md`
+* `.agents/skills/distill-lesson/SKILL.md` *(proactively after subtle `FAIL` → `PASS` discoveries)*
 
 ## Tools Used
 * `tools/check_connector.py`
 * `tools/verify.py`
 * `tools/sandbox_run.py`
+* `tools/check_lesson.py`
 
 ## Handoff
 * On **`PASS`:** Mark task `verified` and record legacy vs. modern speeds in `progress.md`.

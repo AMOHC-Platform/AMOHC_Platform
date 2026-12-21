@@ -33,7 +33,7 @@ def test_eval_harness_catches_unregistered_tools_and_broken_skill_links(tmp_path
     """Static audit catches unregistered tools/*.py files and dangling role/skill tool references."""
     (tmp_path / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
     (tmp_path / "CLAUDE.md").write_text(
-        "@AGENTS.md\n@.agents/rules/git-amo-conventions.md\ntools/registry.yaml\n",
+        "@AGENTS.md\n@.agents/rules/modernization-safety.md\ntools/registry.yaml\n",
         encoding="utf-8",
     )
     roles_dir = tmp_path / ".agents" / "roles"
@@ -85,7 +85,7 @@ def test_eval_harness_audits_adapter_local_tools_pass_and_fail(tmp_path: Path) -
     """Adapter-local tools under connectors/*/tools/ pass when valid and fail on syntax/CLI error."""
     (tmp_path / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
     (tmp_path / "CLAUDE.md").write_text(
-        "@AGENTS.md\n@.agents/rules/git-amo-conventions.md\ntools/registry.yaml\n",
+        "@AGENTS.md\n@.agents/rules/modernization-safety.md\ntools/registry.yaml\n",
         encoding="utf-8",
     )
     roles_dir = tmp_path / ".agents" / "roles"
@@ -123,3 +123,31 @@ def test_eval_harness_usage_error_returns_exit_2(capsys) -> None:
     assert payload["status"] == "USAGE_ERROR"
     assert payload["exit_code"] == 2
     assert payload["schema_version"] == "1.0"
+
+
+def test_eval_harness_blocks_contributor_or_linear_noise_in_runtime_rules(tmp_path: Path) -> None:
+    """Always-on rules and .agents/ harness files must fail static audit if AMO/Linear rules leak back in."""
+    (tmp_path / "AGENTS.md").write_text("# Agents\nNever edit legacy_path.\nQuery Linear AMO-12 before starting.\n", encoding="utf-8")
+    (tmp_path / "CLAUDE.md").write_text(
+        "@AGENTS.md\n@.agents/rules/modernization-safety.md\ntools/registry.yaml\n",
+        encoding="utf-8",
+    )
+    rules_dir = tmp_path / ".agents" / "rules"
+    rules_dir.mkdir(parents=True)
+    (rules_dir / "git-amo-conventions.md").write_text("# Old contributor file\n", encoding="utf-8")
+    roles_dir = tmp_path / ".agents" / "roles"
+    roles_dir.mkdir(parents=True)
+    (roles_dir / "README.md").write_text("", encoding="utf-8")
+    (tmp_path / ".agents" / "workflows").mkdir(parents=True)
+    (tmp_path / ".agents" / "workflows" / "modernize-codebase.md").write_text("# Workflow\n", encoding="utf-8")
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "registry.yaml").write_text(
+        yaml.safe_dump({"version": 1, "contract": {"schema_version": "1.0"}, "tools": []}),
+        encoding="utf-8",
+    )
+
+    checks = {c.name: c for c in eval_harness._check_static_harness(tmp_path)}
+    assert checks["agents_roles_skills_wiring"].passed is False
+    detail = checks["agents_roles_skills_wiring"].detail
+    assert "AGENTS.md" in detail
+    assert "git-amo-conventions.md" in detail

@@ -26,11 +26,11 @@ Never port a routine unless a human engineer has reviewed its scope and approved
 ## 3. Understand & Check Central Brain Before Coding (Read-Only Legacy)
 1. **Consult AMOHC's Central Brain first:** Query `search_lessons` (via the connected AMOHC MCP server) or read `knowledge_base/index.json` locally for `project.legacy_language` and `project.target_language` to catch known numerical or indexing pitfalls before writing code.
 2. **Never edit, overwrite, or delete anything inside `project.legacy_path`.**
-2. Read the routine and record in `progress.md` (or `knowledge/`):
+3. Read the routine and record in `progress.md` (or `knowledge/`):
    * Exact source file and line range (e.g., `L12-L48`)
    * Inputs, outputs, array shapes/indexing (e.g., 1-based Fortran vs. 0-based Python), and units
    * Equations, boundary conditions, and numerical risks
-3. **Stop when unsure:** If any equation, assumption, or edge case is unclear, add it to *Open Questions* in `progress.md` and ask the engineer instead of guessing.
+4. **Stop when unsure:** If any equation, assumption, or edge case is unclear, add it to *Open Questions* in `progress.md` and ask the engineer instead of guessing.
 
 ## 4. Convert One Routine at a Time
 1. Write converted code **only** inside `project.modern_output_path`, mirroring `project.legacy_path`'s folder and module layout (e.g., `legacy/solver.c` → `modern/solver.py`) rather than dumping each routine into separate top-level files.
