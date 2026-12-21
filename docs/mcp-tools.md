@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-> **Status:** Read-only server (`AMO-10`), public guardrails (`AMO-11`), and live Vercel deployment (`AMO-39`) are **Ready** (`https://amohcmcp.vercel.app`). Lesson Card tools (`AMO-32`) are next in Milestone 4.
+> **Status:** Read-only server (`AMO-10`), public guardrails (`AMO-11`), live Vercel deployment (`AMO-39`), and Central Brain Lesson Card tools (`AMO-32`) are **Ready** (`https://amohcmcp.vercel.app`).
 
 The **AMOHC MCP Server** (*Model Context Protocol*) distributes reviewed, versioned AMOHC workflows, roles, skills, templates, documentation, and sanitized **Lesson Cards** to AI coding tools (**Google Antigravity**, **Claude Code**) working in external lab repositories.
 
@@ -39,7 +39,7 @@ The same server implementation supports two deployment modes:
 
 ---
 
-## 3. Read-Only MCP Tools (`AMO-10` Ready, `AMO-32` Planned)
+## 3. Read-Only MCP Tools (`AMO-10` & `AMO-32` Ready)
 
 | Tool Name | Arguments | Returns |
 | :--- | :--- | :--- |

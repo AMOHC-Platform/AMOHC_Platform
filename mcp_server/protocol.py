@@ -112,6 +112,31 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "search_lessons",
+        "description": "Search reviewed Lesson Cards from AMOHC's Central Brain by language and/or topic.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "language": {"type": "string", "description": "Optional language filter (e.g., fortran, c, python)."},
+                "topic": {"type": "string", "description": "Optional keyword/topic substring filter."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 25, "description": "Max results (default 10)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_lesson",
+        "description": "Fetch a full reviewed Lesson Card (symptom, root_cause, rule, regression_check) by ID.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "Lesson Card ID (e.g., fortran-one-based-column-major)."}
+            },
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
@@ -126,7 +151,20 @@ _TOOL_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
     ),
     "list_docs": lambda args: _call_no_args(args, content.list_docs),
     "get_doc": lambda args: _call_one_required(args, "slug", content.get_doc),
+    "search_lessons": lambda args: _call_search_lessons(args),
+    "get_lesson": lambda args: _call_one_required(args, "id", content.get_lesson),
 }
+
+
+def _call_search_lessons(args: dict[str, Any]) -> dict[str, Any]:
+    unexpected = set(args.keys()) - {"language", "topic", "limit"}
+    if unexpected:
+        raise ValueError(f"Unexpected argument(s): {', '.join(sorted(unexpected))}")
+    return content.search_lessons(
+        language=args.get("language"),
+        topic=args.get("topic"),
+        limit=args.get("limit", content.DEFAULT_LESSON_SEARCH_LIMIT),
+    )
 
 
 def _call_no_args(args: dict[str, Any], fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:

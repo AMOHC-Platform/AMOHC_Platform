@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Fortran 90 (`gfortran`) benchmark (`heat1d_f90`), multi-file dependency mapper (`tools/map_deps.py`), and Knowledge Base validator (`tools/check_knowledge.py`).
 - Make/MPI/OpenMP multi-file verification, interactive `setup-adapter` skill, extensible tool harness (`tools/registry.yaml`), and `nsCouette` pilot adapter.
-- Local Migration Management Environment (`MME`) Kanban UI (`tools/mme_board.py`, `tools/mme_server.py`, `.agents/roles/manager.md`), read-only AMOHC MCP Server (`mcp_server/` with `stdio`, HTTP, rate limits, input caps, payload-free audit logging, and optional Bearer auth hook), and Self-Evolving Central Brain (`search_lessons` planned).
+- Local Migration Management Environment (`MME`) Kanban UI (`tools/mme_board.py`, `tools/mme_server.py`, `.agents/roles/manager.md`), read-only AMOHC MCP Server (`mcp_server/` with `stdio`, HTTP, Vercel serverless `https://amohcmcp.vercel.app`, rate limits, input caps, payload-free audit logging, and optional Bearer auth hook), and Self-Evolving Central Brain (`search_lessons`, `get_lesson`).
 
 ---
 
