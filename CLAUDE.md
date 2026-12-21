@@ -3,7 +3,7 @@
 Read and follow these shared repository instructions before taking any action:
 
 - @AGENTS.md
-- @.agents/rules/git-amo-conventions.md
+- @.agents/rules/modernization-safety.md
 
 ## Workflow, Roles & Skills
 
@@ -11,7 +11,7 @@ AMOHC stores its canonical workflow, specialist roles, and reusable skills insid
 
 - **Workflow:** `.agents/workflows/modernize-codebase.md` (Step 1 → Step 7 + optional `Structurer` layout pass)
 - **Specialist Roles:** `.agents/roles/` (`README.md`, `manager.md`, `mapper.md`, `extractor.md`, `porter.md`, `structurer.md`, `verifier.md`, `optimizer.md`)
-- **Reusable Skills:** Load the matching `.agents/skills/<skill-name>/SKILL.md` playbook on demand (`setup-adapter`, `map-codebase`, `extract-knowledge`, `plan-port`, `mme-manager`, `port-routine`, `structure-mirror`, `verify-and-benchmark`, `create-tool`)
+- **Reusable Skills:** Load the matching `.agents/skills/<skill-name>/SKILL.md` playbook on demand (`setup-adapter`, `map-codebase`, `extract-knowledge`, `plan-port`, `mme-manager`, `port-routine`, `structure-mirror`, `verify-and-benchmark`, `create-tool`, `distill-lesson`)
 - **Tool Discovery & Harness Eval:** Check `tools/registry.yaml` before writing new helpers, follow `tools/_template.py` for plug-in scripts, and verify end-to-end harness health via `python tools/eval_harness.py`.
 
 ## Cross-Tool Execution Notes

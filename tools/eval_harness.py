@@ -36,6 +36,9 @@ from tools.verify import verify_connector  # noqa: E402
 EVAL_MODES = ("all", "static", "replay", "safety")
 TOOL_REF_RE = re.compile(r"\btools/([A-Za-z_][A-Za-z0-9_]*\.py)\b")
 SKILL_REF_RE = re.compile(r"([a-z0-9-]+)/SKILL\.md\b")
+DEV_TICKET_RE = re.compile(r"\bamo-(?:\d+|<number>|x)\b", re.IGNORECASE)
+LINEAR_REF_RE = re.compile(r"\blinear\b", re.IGNORECASE)
+HARDCODED_PROJECT_TERMS = ("heat1d", "nscouette")
 REQUIRED_REGISTRY_KEYS = (
     "name",
     "script",
@@ -122,6 +125,19 @@ def validate_registry(repo_root: Path) -> tuple[set[str], list[str]]:
     return seen_scripts, errors
 
 
+def _find_harness_quirks(text: str, *, check_contributor_noise: bool = False) -> list[str]:
+    """Return hardcoded project names or contributor/ticket quirks found in runtime harness text."""
+    findings: list[str] = []
+    lowered = text.lower()
+    if any(term in lowered for term in HARDCODED_PROJECT_TERMS):
+        findings.append("contains hardcoded project names")
+    if DEV_TICKET_RE.search(text) or "git-amo-conventions" in lowered:
+        findings.append("contains dev-ticket or contributor branch conventions")
+    if check_contributor_noise and LINEAR_REF_RE.search(text):
+        findings.append("references contributor tracker (Linear) inside always-on rules")
+    return findings
+
+
 def _check_static_harness(
     repo_root: Path,
     *,
@@ -149,18 +165,33 @@ def _check_static_harness(
         if not (repo_root / req_file).is_file():
             wiring_errors.append(f"Missing required harness file: {req_file}")
 
+    agents_md_path = repo_root / "AGENTS.md"
+    if agents_md_path.is_file():
+        agents_text = agents_md_path.read_text(encoding="utf-8")
+        for issue in _find_harness_quirks(agents_text, check_contributor_noise=True):
+            wiring_errors.append(f"AGENTS.md {issue}")
+
     claude_path = repo_root / "CLAUDE.md"
     if claude_path.is_file():
         claude_text = claude_path.read_text(encoding="utf-8")
-        for req_snippet in ("@AGENTS.md", "@.agents/rules/git-amo-conventions.md", "tools/registry.yaml"):
+        for req_snippet in ("@AGENTS.md", "@.agents/rules/modernization-safety.md", "tools/registry.yaml"):
             if req_snippet not in claude_text:
                 wiring_errors.append(f"CLAUDE.md missing `{req_snippet}`")
-        lowered_claude = claude_text.lower()
-        if "heat1d" in lowered_claude or "nscouette" in lowered_claude:
-            wiring_errors.append("CLAUDE.md contains project-specific hardcoding")
+        for issue in _find_harness_quirks(claude_text, check_contributor_noise=True):
+            wiring_errors.append(f"CLAUDE.md {issue}")
+
+    rules_dir = repo_root / ".agents" / "rules"
+    if (rules_dir / "git-amo-conventions.md").exists():
+        wiring_errors.append(".agents/rules/git-amo-conventions.md must live in CONTRIBUTING.md, not always-on rules")
+    for rule_path in sorted(rules_dir.glob("*.md")) if rules_dir.is_dir() else []:
+        rule_text = rule_path.read_text(encoding="utf-8")
+        for issue in _find_harness_quirks(rule_text, check_contributor_noise=True):
+            wiring_errors.append(f".agents/rules/{rule_path.name} {issue}")
 
     roles_dir = repo_root / ".agents" / "roles"
     roles_readme = (roles_dir / "README.md").read_text(encoding="utf-8") if (roles_dir / "README.md").is_file() else ""
+    for issue in _find_harness_quirks(roles_readme, check_contributor_noise=True):
+        wiring_errors.append(f".agents/roles/README.md {issue}")
     skills_dir = repo_root / ".agents" / "skills"
 
     for role_path in sorted(roles_dir.glob("*.md")) if roles_dir.is_dir() else []:
@@ -169,8 +200,8 @@ def _check_static_harness(
         text = role_path.read_text(encoding="utf-8")
         if role_path.name not in roles_readme:
             wiring_errors.append(f"{role_path.name} not indexed in .agents/roles/README.md")
-        if "heat1d" in text.lower() or "nscouette" in text.lower():
-            wiring_errors.append(f"{role_path.name} contains hardcoded project names")
+        for issue in _find_harness_quirks(text, check_contributor_noise=True):
+            wiring_errors.append(f"{role_path.name} {issue}")
         for skill_slug in SKILL_REF_RE.findall(text):
             if not (skills_dir / skill_slug / "SKILL.md").is_file():
                 wiring_errors.append(f"{role_path.name} references missing skill `{skill_slug}/SKILL.md`")
@@ -193,8 +224,8 @@ def _check_static_harness(
             continue
         if meta.get("name") != skill_dir.name or not str(meta.get("description", "")).strip():
             wiring_errors.append(f"{skill_dir.name}/SKILL.md frontmatter name/description mismatch")
-        if "heat1d" in body.lower() or "nscouette" in body.lower():
-            wiring_errors.append(f"{skill_dir.name}/SKILL.md contains hardcoded project names")
+        for issue in _find_harness_quirks(body, check_contributor_noise=True):
+            wiring_errors.append(f"{skill_dir.name}/SKILL.md {issue}")
         for script_name in TOOL_REF_RE.findall(body):
             rel = f"tools/{script_name}"
             if not (repo_root / rel).is_file() or rel not in registered_scripts:
@@ -203,6 +234,8 @@ def _check_static_harness(
     wf_path = repo_root / ".agents" / "workflows" / "modernize-codebase.md"
     if wf_path.is_file():
         wf_text = wf_path.read_text(encoding="utf-8")
+        for issue in _find_harness_quirks(wf_text, check_contributor_noise=True):
+            wiring_errors.append(f"modernize-codebase.md {issue}")
         for script_name in TOOL_REF_RE.findall(wf_text):
             rel = f"tools/{script_name}"
             if not (repo_root / rel).is_file() or rel not in registered_scripts:

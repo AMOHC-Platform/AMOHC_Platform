@@ -17,7 +17,7 @@ Inspect the connected legacy codebase read-only to catalog every source file, ro
 
 ## Tools Used
 * `tools/check_connector.py`
-* `tools/map_deps.py` *(when available)*
+* `tools/map_deps.py`
 
 ## Handoff
 Once all source files, routines, line ranges, and dependency edges are mapped, hand off to the **`Extractor`** role (`.agents/roles/extractor.md`).

@@ -414,7 +414,7 @@ def validate_lesson_data(
 
     if "source_pr" in card and card["source_pr"] is not None:
         if not _is_non_empty_str(card["source_pr"]):
-            errors.append("`source_pr` must be a non-empty string when provided (e.g. `'AMO-31'`).")
+            errors.append("`source_pr` must be a non-empty string when provided (e.g. `'PR #42'`).")
     elif require_reviewed:
         errors.append("Missing required `source_pr` for Central Brain inclusion.")
 

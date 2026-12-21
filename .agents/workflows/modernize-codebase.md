@@ -19,13 +19,13 @@
 ## Harness Health Check (Any Growth PR)
 Run `python tools/eval_harness.py` after updating skills, roles, or tools to verify `tools/registry.yaml` sync, role/skill wiring, adapter-local tools, multi-agent workflow replay, and anti-cheat guardrails.
 
-## Optional Layout Pass: Mirror Legacy Structure (`AMO-35`)
+## Optional Layout Pass: Mirror Legacy Structure
 After `Verifier` confirms `PASS` (and if ported files became scattered across flat files), the human engineer may approve (`Human Approved: yes`) the **`Structurer`** role (`.agents/roles/structurer.md` + `structure-mirror`):
 * Reorganizes only folders, filenames, and import wiring inside `project.modern_output_path` to match `project.legacy_path` 1-to-1.
 * **Strict guardrails:** Zero edits to equations, constants, logic, tolerances, or protected files (`project.legacy_path`, `tools/verify.py`, `tools/sandbox_run.py`, `verification.golden_output_path`, `AGENTS.md`).
 * **Mandatory proof:** Must confirm `PASS` with `tools/verify.py` **before**, then `PASS` with both `tools/check_structure_equivalence.py` and `tools/verify.py` **immediately after** (abort and revert on any `FAIL`).
 
-## After a Run (Self-Evolving Loop — Sanitizer `Ready` (`AMO-31`); MCP Lesson Tools `Planned` (`AMO-32`))
+## After a Run (Self-Evolving Loop)
 1. Distill any real `FAIL` → fix → `PASS` into a sanitized **Lesson Card** (`.agents/skills/distill-lesson/SKILL.md` + `tools/check_lesson.py`) with zero lab code, local paths, or secrets.
 2. Engineer confirms privacy (`reviewed: true`), rebuilds `knowledge_base/index.json`, and opens a PR into `knowledge_base/lessons/`.
-3. Merged lessons are served read-only via the AMOHC MCP Server (`amohcmcp.vercel.app` / offline `stdio`).
+3. Merged lessons are served read-only via the AMOHC MCP Server (`search_lessons` and `get_lesson` over HTTP `/mcp` or offline `stdio`).

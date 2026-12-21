@@ -23,7 +23,7 @@ symptom: "<what failed or looked misleading>"
 root_cause: "<technical reason why it happens across codebases>"
 rule: "<concrete guardrail or coding rule for future runs>"
 regression_check: "<how tests should verify it never recurs>"
-source_pr: "<AMO-X or PR #>"
+source_pr: "<PR # or reference>"
 reviewed: false
 ```
 
@@ -53,7 +53,7 @@ reviewed: false
    ```bash
    python tools/check_lesson.py --rebuild-index --json
    ```
-3. Confirm the full verification suite passes before committing on a dedicated branch (`docs/` or `feat/`) and opening a Pull Request into `knowledge_base/lessons/`:
+3. Confirm the full verification suite passes before committing on a dedicated branch and opening a Pull Request into `knowledge_base/lessons/`:
    ```bash
    pytest -v
    python tools/eval_harness.py
