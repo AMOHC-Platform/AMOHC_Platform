@@ -44,13 +44,13 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 
 ---
 
-### 2. Tools (`13` Ready Core CLI Tools + Read-Only MCP Server)
+### 2. Tools (`14` Ready Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
 2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-18`, `AMO-34`)** — Runs converted code against single or multi-file golden outputs (`PASS` / `FAIL`), forwards `execution.env`, rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
-3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
+3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, pre-bundled `gfortran`/`gcc`/OpenMPI/FFTW3/BLAS/LAPACK/CMake/`scipy`, read-only `AMOHC_LEGACY_DIR`) or via the Windows WSL 2 bridge (`--backend wsl`), plus safe out-of-tree `--stage-legacy` staging.
 4. `tools/check_structure_equivalence.py` — **`Ready` (`AMO-35`)** — AST-based guard proving structure-only layout reorganizations leave function signatures, bodies, classes, and constants untouched.
-5. `tools/setup_adapter.py` — **`Ready` (`AMO-19`)** — Read-only repo scanner and interactive draft generator (`scan` / `draft`) detecting license, build files (`Makefile`/`CMakeLists.txt`), Slurm/MPI/OpenMP/CUDA clues, and initializing `connector.yaml` + `progress.md`.
+5. `tools/setup_adapter.py` — **`Ready` (`AMO-19`)** — Read-only repo scanner and interactive draft generator (`scan --probe-env` / `draft --out-of-tree`) detecting license, build/CI/arch files, C/Fortran/MPI/FFTW/BLAS/LAPACK dependencies, validation scripts/inputs, and initializing `connector.yaml`, `progress.md`, and optional `setup_env.sh`.
 6. `tools/map_deps.py` — **`Ready` (`AMO-13`)** — Parses Fortran/C/C++/CUDA files read-only into a dependency graph (`dep_graph.json`) and bottom-up port order.
 7. `tools/check_knowledge.py` — **`Ready` (`AMO-23`)** — Blocks porting if line citations, open questions, or human confirmations are missing in `knowledge.json`.
 8. `tools/mme_board.py` — **`Ready` (`AMO-24`)** — Generates isolated per-project Kanban boards (`work/<project>/board.json`), protects existing/pending tickets (`--merge` / `--force`), warns about pending sibling projects (`list-pending`), and enforces `approved_by_human == true` + `Verified` dependencies (`check-approved`).
@@ -59,6 +59,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 11. `tools/_template.py` + `tools/registry.yaml` — **`Ready` (`AMO-29`, `AMO-30`)** — Extensible plug-in tool SDK (`--connector`, `--json`, `--sandbox`, custom parser hooks, exit codes `0`/`1`/`2`, safety guards), `execution.submit_cmd` / `verification.extractor_cmd` hooks, and capability-tagged registry ([contributor guide](docs/contributing-tools.md)); lab-specific helpers stay in `connectors/<name>/tools/`.
 12. `tools/eval_harness.py` — **`Ready` (`AMO-29`)** — Automated agentic harness evaluator checking registry/disk sync, `.agents/` role & skill wiring, adapter-local tools, end-to-end multi-agent workflow replay, and red-team safety guardrails.
 13. `tools/check_lesson.py` — **`Ready` (`AMO-31`)** — Validates Lesson Card schema, strips/blocks private paths, emails, secrets, and project identifiers, and safely rebuilds `knowledge_base/index.json` before a Lesson Card joins the **Self-Evolving Central Brain**.
+14. `tools/check_env.py` — **`Ready`** — One-shot preflight probe of host/Docker/Podman/WSL toolchains, MPI/FFTW3/BLAS/LAPACK/HDF5 libraries, and runnable Python runtimes (catching OS App Control blocks) with single-command setup recipes.
 * **AMOHC MCP Server (`mcp_server/`)** — **`Ready` (`AMO-10`, `AMO-11`, `AMO-39`, `AMO-32`)** — Read-only online (`amohcmcp.vercel.app`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `list_roles`, `get_role`, `get_workflow`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
 
 ---

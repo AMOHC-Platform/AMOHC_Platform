@@ -24,7 +24,7 @@ except ImportError:
     print("FAIL: Missing PyYAML. Install it with: pip install -r requirements-dev.txt")
     sys.exit(1)
 
-from tools.sandbox_run import ALL_BACKENDS, run_in_sandbox  # noqa: E402
+from tools.sandbox_run import ALL_BACKENDS, resolve_backend, run_in_sandbox, windows_to_wsl_path  # noqa: E402
 
 NON_FINITE_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])(?:[+-]?(?:nan|inf|infinity)(?:\([^)]*\))?|[+-]?1\.#(?:inf|ind|qnan|snan)[0-9]*)(?![A-Za-z0-9_])",
@@ -101,6 +101,17 @@ def _run_shell_command(
 ) -> tuple[CommandResult | None, str | None]:
     """Execute a shell command locally or inside the configured sandbox backend."""
     if sandbox_backend is not None:
+        effective_env = env
+        if legacy_path is not None and (not env or "AMOHC_LEGACY_DIR" not in env):
+            try:
+                resolved_sb = resolve_backend(sandbox_backend)
+            except RuntimeError:
+                resolved_sb = sandbox_backend
+            if resolved_sb == "wsl":
+                effective_env = {
+                    "AMOHC_LEGACY_DIR": windows_to_wsl_path(legacy_path.resolve()),
+                    **(env or {}),
+                }
         try:
             sb_res = run_in_sandbox(
                 cmd,
@@ -109,7 +120,7 @@ def _run_shell_command(
                 backend=sandbox_backend,
                 timeout_seconds=timeout_seconds,
                 legacy_path=legacy_path,
-                env=env,
+                env=effective_env,
             )
         except (RuntimeError, ValueError) as exc:
             return None, f"FAIL: {exc}"
@@ -127,7 +138,12 @@ def _run_shell_command(
             sandbox_backend=sb_res.backend,
         ), None
 
-    run_env = {**os.environ, **env} if env else None
+    base_env: dict[str, str] = {}
+    if legacy_path is not None and (not env or "AMOHC_LEGACY_DIR" not in env):
+        base_env["AMOHC_LEGACY_DIR"] = str(legacy_path.resolve())
+    if env:
+        base_env.update(env)
+    run_env = {**os.environ, **base_env} if base_env else None
     start = time.perf_counter()
     try:
         completed = subprocess.run(

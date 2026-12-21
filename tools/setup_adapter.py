@@ -28,6 +28,8 @@ BUILD_FILE_NAMES = ("Makefile", "GNUmakefile", "CMakeLists.txt", "meson.build")
 SCRIPT_EXTENSIONS = {".sh", ".slurm", ".sbatch", ".pbs"}
 LICENSE_PREFIXES = ("license", "copying")
 README_PREFIXES = ("readme",)
+CONFIG_MK_EXTENSIONS = {".mk"}
+MAX_HINTS = 25
 
 COMPILER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("gfortran", re.compile(r"\bgfortran\b", re.IGNORECASE)),
@@ -38,6 +40,16 @@ COMPILER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("nvcc", re.compile(r"\bnvcc\b", re.IGNORECASE)),
     ("openmp", re.compile(r"-fopenmp|#pragma\s+omp|!\$omp", re.IGNORECASE)),
 )
+
+LIBRARY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("fftw3", re.compile(r"fftw3|-lfftw3|fftw_plan", re.IGNORECASE)),
+    ("blas", re.compile(r"-l(?:open)?blas\b|find_package\s*\(\s*blas|\bopenblas\b|\b(?:d|z)gemm\b", re.IGNORECASE)),
+    ("lapack", re.compile(r"-llapack\b|find_package\s*\(\s*lapack|\b(?:d|z)gesv\b", re.IGNORECASE)),
+    ("hdf5", re.compile(r"-lhdf5\b|\bhdf5\.h\b|\buse\s+hdf5\b|find_package\s*\(\s*hdf5|\blibhdf5", re.IGNORECASE)),
+    ("netcdf", re.compile(r"-lnetcdf\b|\bnetcdf\.h\b|\buse\s+netcdf\b|find_package\s*\(\s*netcdf", re.IGNORECASE)),
+)
+
+BUILD_VAR_RE = re.compile(r"^\s*(ARCH|CODE|HDF5IO|USE_MPI|USE_OPENMP|FFTW|BLAS|LAPACK|FC|CC|CXX)\s*(?:\?=|:=|=)\s*([^\s#]+)")
 
 
 def _iter_repo_files(repo_root: Path) -> list[Path]:
@@ -178,16 +190,55 @@ def _suggest_build_and_run(scan: dict[str, Any], name: str, work_dir_posix: str)
     return build_cmd, run_cmd
 
 
+def _compute_build_strategy(build_files: set[str]) -> str:
+    if "CMakeLists.txt" in build_files:
+        return "out_of_tree_cmake"
+    if "meson.build" in build_files:
+        return "out_of_tree_meson"
+    if "Makefile" in build_files or "GNUmakefile" in build_files:
+        return "out_of_tree_copy"
+    return "direct_compile"
+
+
+def _suggest_out_of_tree_commands(scan: dict[str, Any], name: str, work_dir_posix: str) -> tuple[str, str]:
+    """Generate portable out-of-tree sandbox build/run commands that keep $AMOHC_LEGACY_DIR strictly read-only."""
+    build_files = {Path(p).name for p in scan["build_files"]}
+    legacy_ref = scan["repo_path"]
+    parallel = scan["parallelism"]
+    legacy_expr = f'"${{AMOHC_LEGACY_DIR:-{legacy_ref}}}"'
+
+    if "CMakeLists.txt" in build_files:
+        build_cmd = f"cmake -S {legacy_expr} -B {work_dir_posix}/build && cmake --build {work_dir_posix}/build"
+        base_run = _executable_ref(Path(f"{work_dir_posix}/build"), name)
+    elif "Makefile" in build_files or "GNUmakefile" in build_files:
+        staged_dir = f"{work_dir_posix}/legacy_build"
+        build_cmd = (
+            f"rm -rf {staged_dir} && mkdir -p {staged_dir} && "
+            f"cp -r {legacy_expr}/. {staged_dir} && make -C {staged_dir}"
+        )
+        base_run = _executable_ref(Path(staged_dir), name)
+    elif "meson.build" in build_files:
+        build_cmd = f"meson setup {work_dir_posix}/build {legacy_expr} && meson compile -C {work_dir_posix}/build"
+        base_run = _executable_ref(Path(f"{work_dir_posix}/build"), name)
+    else:
+        return _suggest_build_and_run(scan, name, work_dir_posix)
+
+    run_cmd = f"mpirun -np 2 {base_run}" if parallel.get("mpi") else base_run
+    return build_cmd, run_cmd
+
+
 def build_onboarding_recommendations(
     scan: dict[str, Any],
     *,
     name: str | None = None,
     work_dir: Path | None = None,
+    env_probe: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate smart onboarding recommendations and interactive `(Recommended)` popup questions."""
     proj_name = name or scan.get("recommended_name") or _infer_project_name(Path(scan["repo_path"]))
     work_posix = (work_dir or Path("work") / proj_name).as_posix()
     build_cmd, run_cmd = _suggest_build_and_run(scan, proj_name, work_posix)
+    oot_build_cmd, oot_run_cmd = _suggest_out_of_tree_commands(scan, proj_name, work_posix)
 
     parallel = scan["parallelism"]
     uses_parallel_reductions = bool(parallel.get("mpi") or parallel.get("cuda"))
@@ -204,13 +255,22 @@ def build_onboarding_recommendations(
 
     lang = scan["legacy_language"]
     needs_compiled_sandbox = lang in ("fortran", "c", "cpp", "cuda", "mixed") or bool(scan.get("build_files"))
-    sandbox_backend = "docker" if needs_compiled_sandbox else "auto"
-    sandbox_reason = (
-        "Isolated Linux container keeps project.legacy_path read-only (:ro), blocks network access, "
-        "and avoids Windows native compiler/policy issues."
-        if needs_compiled_sandbox
-        else "Auto-picks isolated sandbox when needed."
-    )
+    fallback_backend = "wsl"
+    if env_probe:
+        sandbox_backend = str(env_probe.get("recommended_sandbox_backend") or "docker")
+        fallback_backend = "docker" if sandbox_backend == "wsl" else "wsl"
+        sandbox_reason = (
+            f"Probed live toolchain: `{sandbox_backend}` is available on this machine "
+            "(legacy_path remains strictly read-only)."
+        )
+    else:
+        sandbox_backend = "docker" if needs_compiled_sandbox else "auto"
+        sandbox_reason = (
+            "Isolated Linux container keeps project.legacy_path read-only (:ro), blocks network access, "
+            "and avoids Windows native compiler/policy issues."
+            if needs_compiled_sandbox
+            else "Auto-picks isolated sandbox when needed."
+        )
 
     license_guess = scan["license_guess"]
     license_files = list(scan.get("license_files", []))
@@ -232,10 +292,19 @@ def build_onboarding_recommendations(
             "Pause onboarding to verify license/export restrictions manually",
         ]
 
-    target_rec = "(Recommended) python — NumPy/SciPy scientific stack & fast verification"
+    rec_stack = (env_probe or {}).get("recommended_target_language", "python-numpy-scipy")
+    target_rec = f"(Recommended) python ({rec_stack}) — verified numeric stack & fast verification"
+    if env_probe and env_probe.get("target_options"):
+        extra_opts = [opt["label"] for opt in env_probe["target_options"][1:]]
+    else:
+        extra_opts = []
+    target_opts = [target_rec] + extra_opts + ["cpp", "rust", "julia", "c"]
+
     cmd_preview = f"{build_cmd} -> {run_cmd}" if build_cmd else run_cmd
     cmd_rec = f"(Recommended) Use detected commands: {cmd_preview}"
     cmd_opts = [cmd_rec]
+    if oot_build_cmd and oot_build_cmd != build_cmd:
+        cmd_opts.append(f"Use isolated out-of-tree build copy (keeps legacy_path untouched): {oot_build_cmd}")
     if rec_slurm or parallel.get("slurm"):
         cmd_opts.append("Wrap run with cluster scheduler/submit command (execution.submit_cmd)")
     cmd_opts.append("Enter custom legacy build/run commands manually")
@@ -249,12 +318,23 @@ def build_onboarding_recommendations(
         tol_opts.append("atol=1.0e-5, rtol=1.0e-5 — Relaxed for MPI/OpenMP reduction order")
     tol_opts.append("atol=1.0e-8, rtol=1.0e-8 — High-precision analytical comparison")
 
-    sandbox_rec = "(Recommended) Docker sandbox — isolated :ro legacy mount & Linux GCC/GFortran/MPI"
-    sandbox_opts = [
+    sandbox_choice_map = {
+        "docker": "(Recommended) Docker sandbox — isolated :ro legacy mount & bundled GCC/GFortran/MPI/FFTW/SciPy",
+        "podman": "(Recommended) Podman sandbox — rootless :ro legacy mount & bundled Linux HPC stack",
+        "wsl": "(Recommended) WSL 2 bridge — Linux toolchain available right now via --sandbox-backend wsl",
+        "local": "(Recommended) Native host toolchain — pre-installed Linux/macOS compilers",
+    }
+    sandbox_rec = sandbox_choice_map.get(
+        sandbox_backend,
+        "(Recommended) Docker sandbox — isolated :ro legacy mount & Linux GCC/GFortran/MPI",
+    )
+    all_sandbox_choices = [
         sandbox_rec,
+        "Docker sandbox (amohc-sandbox:latest via --sandbox-backend docker)",
         "WSL 2 bridge (Windows Ubuntu toolchain via --sandbox-backend wsl)",
         "Native host compilers (Linux/macOS pre-installed toolchain)",
     ]
+    sandbox_opts = list(dict.fromkeys(all_sandbox_choices))
 
     questions = [
         {
@@ -270,13 +350,7 @@ def build_onboarding_recommendations(
             "step": 2,
             "question": "Which modern target language should AMOHC port into?",
             "recommended": target_rec,
-            "options": [
-                target_rec,
-                "cpp",
-                "rust",
-                "julia",
-                "c",
-            ],
+            "options": target_opts,
             "requires_explicit_human_confirmation": False,
         },
         {
@@ -308,14 +382,17 @@ def build_onboarding_recommendations(
     return {
         "recommended_name": proj_name,
         "recommended_target_language": "python",
+        "recommended_python_stack": rec_stack,
         "recommended_build_cmd": build_cmd,
         "recommended_run_cmd": run_cmd,
+        "recommended_out_of_tree_build_cmd": oot_build_cmd,
+        "recommended_out_of_tree_run_cmd": oot_run_cmd,
         "recommended_env": rec_env,
         "recommended_slurm_script": rec_slurm,
         "recommended_sandbox": {
             "recommended": True,
             "backend": sandbox_backend,
-            "fallback_backend": "wsl",
+            "fallback_backend": fallback_backend,
             "flag": "--sandbox",
             "reason": sandbox_reason,
         },
@@ -329,11 +406,42 @@ def build_onboarding_recommendations(
             "ai_sharing_allowed": False,
             "human_confirmation_required": True,
         },
+        "environment_blockers": list((env_probe or {}).get("blockers", [])),
+        "setup_commands": list((env_probe or {}).get("setup_commands", [])),
         "onboarding_questions": questions,
     }
 
 
-def scan_repository(repo_path: Path) -> dict[str, Any]:
+def _is_ci_or_config_file(rel_lower: str, name_lower: str) -> bool:
+    return (
+        name_lower.startswith("make.arch")
+        or name_lower.endswith(".mk")
+        or name_lower.startswith("dockerfile")
+        or rel_lower in {".gitlab-ci.yml", "azure-pipelines.yml"}
+        or rel_lower.startswith(".github/workflows/")
+        or name_lower == "cmakepresets.json"
+    )
+
+
+def _is_validation_script(name_lower: str, suffix_lower: str) -> bool:
+    return suffix_lower == ".sh" and any(
+        name_lower.startswith(prefix) for prefix in ("validate", "run", "test", "verify")
+    )
+
+
+def _is_sample_input(rel_lower: str, name_lower: str, suffix_lower: str) -> bool:
+    if suffix_lower in {".in", ".nml"} or name_lower.startswith("input"):
+        return True
+    parts = Path(rel_lower).parts
+    return any(p in {"tutorials", "examples", "reference"} for p in parts[:-1]) and suffix_lower in {".in", ".nml", ".txt", ".yaml", ".json"}
+
+
+def scan_repository(
+    repo_path: Path,
+    *,
+    probe_env: bool = False,
+    target_hint: str | None = None,
+) -> dict[str, Any]:
     """Scan ``repo_path`` strictly read-only and emit clues, smart recommendations, and interactive prompts."""
     if not repo_path.exists():
         raise FileNotFoundError(f"Repository path not found: {repo_path}")
@@ -346,9 +454,15 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
     license_paths: list[Path] = []
     readme_files: list[str] = []
     build_files: list[str] = []
+    config_include_files: list[str] = []
+    ci_container_files: list[str] = []
     scheduler_scripts: list[str] = []
+    validation_scripts: list[str] = []
+    sample_inputs: list[str] = []
     source_files: list[str] = []
     compilers_found: set[str] = set()
+    libs_found: set[str] = set()
+    build_var_hints: list[str] = []
     slurm_detected = False
     mpi_detected = False
     openmp_detected = False
@@ -356,6 +470,7 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
     all_source_exts = FORTRAN_EXTENSIONS | C_EXTENSIONS | CPP_EXTENSIONS | CUDA_EXTENSIONS
     for file_path in files:
         rel = file_path.relative_to(base_dir).as_posix()
+        rel_lower = rel.lower()
         name_lower = file_path.name.lower()
         suffix_lower = file_path.suffix.lower()
 
@@ -366,15 +481,25 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
 
         is_build = file_path.name in BUILD_FILE_NAMES
         is_script = suffix_lower in SCRIPT_EXTENSIONS
+        is_cfg_ci = _is_ci_or_config_file(rel_lower, name_lower)
         if is_build:
             build_files.append(rel)
+        if is_cfg_ci:
+            if name_lower.startswith("dockerfile") or ".gitlab-ci" in rel_lower or ".github/workflows" in rel_lower or "azure-pipelines" in rel_lower:
+                ci_container_files.append(rel)
+            else:
+                config_include_files.append(rel)
         if is_script:
             scheduler_scripts.append(rel)
+            if _is_validation_script(name_lower, suffix_lower) and len(validation_scripts) < MAX_HINTS:
+                validation_scripts.append(rel)
+        if _is_sample_input(rel_lower, name_lower, suffix_lower) and len(sample_inputs) < MAX_HINTS:
+            sample_inputs.append(rel)
         if suffix_lower in all_source_exts:
             ext_counts[suffix_lower] += 1
             source_files.append(rel)
 
-        if is_build or is_script or suffix_lower in all_source_exts:
+        if is_build or is_script or is_cfg_ci or suffix_lower in all_source_exts:
             text = _read_text_safe(file_path)
             for label, pattern in COMPILER_PATTERNS:
                 if pattern.search(text):
@@ -382,16 +507,39 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
                         openmp_detected = True
                     else:
                         compilers_found.add(label)
+            for lib_name, lib_pat in LIBRARY_PATTERNS:
+                if lib_pat.search(text):
+                    libs_found.add(lib_name)
             if re.search(r"#SBATCH|\bsrun\b|\bsbatch\b", text):
                 slurm_detected = True
             if re.search(
-                r"\bmpirun\b|\bmpiexec\b|\bmpif90\b|\bmpicc\b|\buse\s+mpi\b|\"mpi\.h\"|<mpi\.h>",
+                r"\bmpirun\b|\bmpiexec\b|\bmpif90\b|\bmpicc\b|\buse\s+mpi\b|\"mpi\.h\"|<mpi\.h>|\bopenmpi\b",
                 text,
                 re.IGNORECASE,
             ):
                 mpi_detected = True
+                libs_found.add("mpi")
+            if is_build or is_cfg_ci:
+                for line in text.splitlines()[:120]:
+                    m = BUILD_VAR_RE.match(line)
+                    if m and len(build_var_hints) < MAX_HINTS:
+                        hint = f"{m.group(1)}={m.group(2)}"
+                        if hint not in build_var_hints:
+                            build_var_hints.append(hint)
+
+    build_names = {Path(p).name for p in build_files}
+    if "Makefile" in build_names or "GNUmakefile" in build_names:
+        libs_found.add("make")
+    if "CMakeLists.txt" in build_names:
+        libs_found.add("cmake")
+    for compiler in compilers_found:
+        if compiler in ("gfortran", "gcc", "g++"):
+            libs_found.add(compiler)
+    if openmp_detected:
+        libs_found.add("openmp")
 
     lang_counts = _compute_language_counts(ext_counts)
+    detected_libs = sorted(libs_found)
     scan_data: dict[str, Any] = {
         "repo_path": Path(repo_path).as_posix(),
         "is_file": resolved.is_file(),
@@ -399,7 +547,14 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
         "license_guess": _guess_license(license_paths),
         "readme_files": readme_files,
         "build_files": build_files,
+        "build_strategy": _compute_build_strategy(build_names),
+        "config_include_files": config_include_files[:MAX_HINTS],
+        "ci_container_files": ci_container_files[:MAX_HINTS],
+        "detected_libraries": detected_libs,
+        "detected_build_flags": build_var_hints,
         "scheduler_scripts": scheduler_scripts,
+        "validation_scripts": validation_scripts,
+        "sample_inputs": sample_inputs,
         "source_files": source_files,
         "extension_counts": dict(sorted(ext_counts.items())),
         "language_counts": lang_counts,
@@ -413,7 +568,21 @@ def scan_repository(repo_path: Path) -> dict[str, Any]:
         },
         "total_source_files": sum(ext_counts.values()),
     }
-    scan_data.update(build_onboarding_recommendations(scan_data, name=_infer_project_name(resolved)))
+
+    env_probe: dict[str, Any] | None = None
+    if probe_env:
+        from tools.check_env import probe_environment
+
+        env_probe = probe_environment(deps=detected_libs, target=target_hint)
+        scan_data["env_probe"] = env_probe
+
+    scan_data.update(
+        build_onboarding_recommendations(
+            scan_data,
+            name=_infer_project_name(resolved),
+            env_probe=env_probe,
+        )
+    )
     return scan_data
 
 
@@ -429,15 +598,23 @@ def render_connector_yaml(
     timeout_seconds: int = 30,
     legacy_build_cmd: str | None = None,
     legacy_run_cmd: str | None = None,
+    out_of_tree: bool = False,
 ) -> str:
     """Render a draft ``connector.yaml`` matching ``connectors/_template/connector.yaml``."""
     work_posix = (work_dir or Path("work") / name).as_posix()
     legacy_ref = scan["repo_path"]
     legacy_lang = scan["legacy_language"]
-    recs = build_onboarding_recommendations(scan, name=name, work_dir=work_dir)
+    recs = build_onboarding_recommendations(
+        scan,
+        name=name,
+        work_dir=work_dir,
+        env_probe=scan.get("env_probe"),
+    )
 
-    resolved_build_cmd = recs["recommended_build_cmd"] if legacy_build_cmd is None else legacy_build_cmd
-    resolved_run_cmd = recs["recommended_run_cmd"] if legacy_run_cmd is None else legacy_run_cmd
+    default_build_key = "recommended_out_of_tree_build_cmd" if out_of_tree else "recommended_build_cmd"
+    default_run_key = "recommended_out_of_tree_run_cmd" if out_of_tree else "recommended_run_cmd"
+    resolved_build_cmd = recs[default_build_key] if legacy_build_cmd is None else legacy_build_cmd
+    resolved_run_cmd = recs[default_run_key] if legacy_run_cmd is None else legacy_run_cmd
     resolved_atol = float(recs["recommended_tolerances"]["atol"] if atol is None else atol)
     resolved_rtol = float(recs["recommended_tolerances"]["rtol"] if rtol is None else rtol)
     rec_env: dict[str, str] = recs["recommended_env"]
@@ -445,14 +622,16 @@ def render_connector_yaml(
 
     modern_run_cmd = (
         f"python {work_posix}/modern/main.py"
-        if target_language == "python"
+        if target_language.strip().lower().startswith("python")
         else _executable_ref(Path(f"{work_posix}/modern"), name)
     )
 
     parallel_tags = [k.upper() for k, enabled in scan["parallelism"].items() if enabled]
+    libs_list = list(scan.get("detected_libraries", []))
     notes_parts = [
         f"Auto-drafted from {legacy_ref}.",
-        f"Build files: {', '.join(scan['build_files']) or 'none'}.",
+        f"Build files: {', '.join(scan['build_files']) or 'none'} (strategy: {scan.get('build_strategy', 'direct_compile')}).",
+        f"Detected libraries: {', '.join(libs_list) or 'none'}.",
         f"Parallel/scheduler clues: {', '.join(parallel_tags) or 'none'}.",
         f"Recommended sandbox: {recs['recommended_sandbox']['backend']} (--sandbox).",
         f"License candidate: {scan['license_guess']} (human review required).",
@@ -527,7 +706,23 @@ def render_progress_markdown(
     }
     for old, new in replacements.items():
         text = text.replace(old, new)
-    return text
+
+    extra_lines = [
+        "",
+        "## Onboarding Preflight & Build Clues",
+        f"- **Build strategy:** `{scan.get('build_strategy', 'direct_compile')}`",
+        f"- **Detected libraries:** {', '.join(scan.get('detected_libraries', [])) or 'none'}",
+        f"- **Config / CI files:** {', '.join(scan.get('config_include_files', []) + scan.get('ci_container_files', [])) or 'none'}",
+        f"- **Validation scripts / Sample inputs:** {', '.join(scan.get('validation_scripts', []) + scan.get('sample_inputs', [])[:6]) or 'none'}",
+        f"- **Recommended sandbox backend:** `{scan.get('recommended_sandbox', {}).get('backend', 'docker')}` (`{scan.get('recommended_sandbox', {}).get('flag', '--sandbox')}`)",
+    ]
+    if scan.get("detected_build_flags"):
+        extra_lines.append(f"- **Build variable clues:** {', '.join(scan['detected_build_flags'][:10])}")
+    if scan.get("setup_commands"):
+        extra_lines.append("- **Environment setup commands:**")
+        for cmd in scan["setup_commands"]:
+            extra_lines.append(f"  - `{cmd}`")
+    return text.rstrip() + "\n" + "\n".join(extra_lines) + "\n"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -539,6 +734,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     scan_p = sub.add_parser("scan", help="Inspect repository read-only for license, build, parallel clues, and smart recommendations.")
     scan_p.add_argument("repo", type=Path, help="Path to legacy repository or source file.")
+    scan_p.add_argument("--probe-env", action="store_true", help="Also run one-shot host/Docker/WSL/Python environment preflight.")
+    scan_p.add_argument("--target", default="", help="Optional desired modern stack when probing environment (e.g., python-numpy-scipy, python-jax).")
     scan_p.add_argument("--json", action="store_true", help="Print scan output with onboarding_questions as JSON.")
 
     draft_p = sub.add_parser("draft", help="Draft connector.yaml and progress.md (human review still required).")
@@ -552,6 +749,9 @@ def _build_parser() -> argparse.ArgumentParser:
     draft_p.add_argument("--rtol", type=float, default=None, help="Override relative tolerance (default: smart recommendation).")
     draft_p.add_argument("--legacy-build-cmd", default=None, help="Override auto-suggested legacy build command.")
     draft_p.add_argument("--legacy-run-cmd", default=None, help="Override auto-suggested legacy run command.")
+    draft_p.add_argument("--out-of-tree", action="store_true", help="Use portable $AMOHC_LEGACY_DIR out-of-tree build copy commands.")
+    draft_p.add_argument("--probe-env", action="store_true", help="Probe toolchain/Python stack readiness during draft.")
+    draft_p.add_argument("--write-bootstrap", type=Path, default=None, help="Optional path to save setup_env.sh when --probe-env finds setup commands.")
     draft_p.add_argument(
         "--confirm-license",
         action="store_true",
@@ -564,8 +764,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
+    target_hint = args.target if args.command == "scan" else args.target_language
     try:
-        scan = scan_repository(args.repo)
+        scan = scan_repository(
+            args.repo,
+            probe_env=bool(getattr(args, "probe_env", False)),
+            target_hint=(target_hint or "").strip() or None,
+        )
     except OSError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
@@ -578,13 +783,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  License files   : {', '.join(scan['license_files']) or 'none'} (guess: {scan['license_guess']})")
         print(f"  README files    : {', '.join(scan['readme_files']) or 'none'}")
         print(f"  Legacy language : {scan['legacy_language']} ({scan['total_source_files']} source file(s))")
-        print(f"  Build files     : {', '.join(scan['build_files']) or 'none'}")
+        print(f"  Build files     : {', '.join(scan['build_files']) or 'none'} ({scan['build_strategy']})")
+        print(f"  Libraries       : {', '.join(scan['detected_libraries']) or 'none'}")
+        print(f"  Config/CI files : {', '.join(scan['config_include_files'] + scan['ci_container_files']) or 'none'}")
         print(f"  Slurm/shell     : {', '.join(scan['scheduler_scripts']) or 'none'}")
+        print(f"  Sample inputs   : {', '.join(scan['sample_inputs'][:5]) or 'none'}")
         print(f"  Parallel flags  : {scan['parallelism']}")
         print(f"  Rec. build cmd  : {scan['recommended_build_cmd'] or '(none)'}")
+        print(f"  Rec. out-of-tree: {scan['recommended_out_of_tree_build_cmd'] or '(none)'}")
         print(f"  Rec. run cmd    : {scan['recommended_run_cmd']}")
         print(f"  Rec. sandbox    : {scan['recommended_sandbox']['backend']} ({scan['recommended_sandbox']['flag']})")
         print(f"  Rec. tolerances : atol={scan['recommended_tolerances']['atol']} rtol={scan['recommended_tolerances']['rtol']}")
+        if scan.get("setup_commands"):
+            print("  Setup commands  :")
+            for setup_cmd in scan["setup_commands"]:
+                print(f"    - {setup_cmd}")
         return 0
 
     work_dir = args.work_dir or (Path("work") / args.name)
@@ -601,6 +814,7 @@ def main(argv: list[str] | None = None) -> int:
         rtol=args.rtol,
         legacy_build_cmd=args.legacy_build_cmd,
         legacy_run_cmd=args.legacy_run_cmd,
+        out_of_tree=bool(args.out_of_tree),
     )
     progress_text = render_progress_markdown(
         scan,
@@ -615,8 +829,19 @@ def main(argv: list[str] | None = None) -> int:
     connector_out.write_text(connector_text, encoding="utf-8")
     progress_out.write_text(progress_text, encoding="utf-8")
 
+    bootstrap_written: Path | None = None
+    if args.probe_env and scan.get("setup_commands"):
+        from tools.check_env import render_bootstrap_script
+
+        boot_path = args.write_bootstrap or (work_dir / "setup_env.sh")
+        boot_path.parent.mkdir(parents=True, exist_ok=True)
+        boot_path.write_text(render_bootstrap_script(scan["env_probe"]), encoding="utf-8")
+        bootstrap_written = boot_path
+
     print(f"DRAFT CREATED: {connector_out}")
     print(f"PROGRESS CREATED: {progress_out}")
+    if bootstrap_written is not None:
+        print(f"BOOTSTRAP SCRIPT CREATED: {bootstrap_written}")
     print("NEXT HUMAN GATE:")
     print(f"  1. Confirm license ({scan['license_guess']}) & set license_confirmed/ai_sharing_allowed = true.")
     print("  2. Capture golden_output.txt from untouched legacy code & verify tolerances (atol/rtol).")
