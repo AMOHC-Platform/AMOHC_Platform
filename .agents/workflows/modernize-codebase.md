@@ -1,14 +1,14 @@
 # Workflow: Modernize a Legacy HPC Codebase
 
 > **Who starts this workflow:** The Human HPC Engineer.  
-> **Who manages the workflow:** The Human Engineer (Milestone 1) or the **`Manager`** role (`.agents/roles/manager.md`, **`mme-manager`** skill) reading `progress.md` / MME `board.json`.  
+> **Who manages the workflow:** The Human Engineer or the **`Manager`** role (`.agents/roles/manager.md`, **`mme-manager`** skill) reading `progress.md` / MME `board.json`.  
 > **Always-on laws:** `AGENTS.md`, `.agents/rules/`, and tool discovery via `tools/registry.yaml`.
 
 ## The 7-Step Sequence
 
 | Step | Stage | Role (WHO) | Skills (HOW) | Tools (SCRIPTS) | Gate |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | Connect repo, confirm license, capture golden baseline | Engineer / **`Manager`** | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
+| **1** | Scan repo, run interactive `(Recommended)` popups, capture golden baseline | Engineer / **`Manager`** | **`setup-adapter`** | `tools/setup_adapter.py` & `tools/check_connector.py` | `license_confirmed: true` & `ai_sharing_allowed: true` |
 | **2** | Map files, routines & dependency graph | **`Mapper`** | **`map-codebase`** | `tools/map_deps.py` | All legacy files read-only |
 | **3** | Extract inputs, outputs, equations, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` | Open questions answered by engineer |
 | **4** | Plan bottom-up order & **Human Review Gate** | **`Manager`** + **Engineer** | **`plan-port`** & **`mme-manager`** | `tools/mme_board.py` & `tools/mme_server.py` | **Engineer approves ticket (`Human Approved: yes`)** |

@@ -31,6 +31,10 @@ def test_core_skills_exist_and_have_valid_frontmatter() -> None:
             "setup_adapter.py",
             "check_connector.py",
             "progress_template.md",
+            "onboarding_questions",
+            "recommended_build_cmd",
+            "interactive multiple-choice",
+            "(Recommended)",
         ),
         "map-codebase": ("check_connector.py", "map_deps.py", "project.legacy_path"),
         "extract-knowledge": (
