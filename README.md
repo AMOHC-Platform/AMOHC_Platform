@@ -15,7 +15,7 @@ Designed to be used inside agentic tools such as Google Antigravity or Claude Co
 5. **Privacy Filter → Self-Evolving Central Brain (`Online`):** After real runs, sanitized Lesson Cards (with zero lab code) go through PR review into the **Self-Evolving Central Brain** so AMOHC learns from every user run.
 6. **MCP Server & Auto-Synced Docs (`Online`):** The read-only **AMOHC MCP Server** (`amohcmcp.vercel.app` or offline `stdio`) feeds reviewed skills, tools, and the evolving brain back into any AI editor.
 
-## Documentation (`v0.1.0`)
+## Documentation (`v0.2.0`)
 
 All documentation lives in [`docs/`](docs/overview.md) and [`CHANGELOG.md`](CHANGELOG.md) (auto-synced to `nikhilchakravarthy.me/amohc`):
 
@@ -26,7 +26,7 @@ All documentation lives in [`docs/`](docs/overview.md) and [`CHANGELOG.md`](CHAN
 - **[Verification & Sandboxing](docs/verification.md)** — `atol`/`rtol` math, `NaN`/`Inf` guards, `--sandbox`, and CI locks
 - **[MCP Tools Reference](docs/mcp-tools.md)** — Read-only online & air-gapped `stdio` MCP server design
 - **[Architecture](docs/architecture.md)** — Local vs. online boundaries, extensible tool harness, and evolving brain
-- **[Changelog](CHANGELOG.md)** — Versioned release notes (`v0.1.0`)
+- **[Changelog](CHANGELOG.md)** — Versioned release notes (`v0.2.0`)
 
 ## Platform Inventory (What Exists vs. Planned)
 
@@ -34,7 +34,7 @@ Legend: **`Ready`** = live in the repo now | **`Planned (AMO-*)`** = tracked on 
 
 ### 1. Agents & Roles (`.agents/roles/` — `7` Specialist Roles inside Antigravity / Claude Code)
 AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles** (WHO + permissions), which follow **Workflows** (`.agents/workflows/`) and load pure reusable **Skills** (`.agents/skills/`):
-1. **Manager** (`.agents/roles/manager.md`) — *Planned (`AMO-25`)* — Follows `.agents/workflows/modernize-codebase.md`, reads `board.json`, and dispatches **only** human-approved tickets in dependency order.
+1. **Manager** (`.agents/roles/manager.md`) — **`Ready` (`AMO-25`)** — Follows `.agents/workflows/modernize-codebase.md`, reads `board.json`, and dispatches **only** human-approved tickets in dependency order.
 2. **Mapper** (`.agents/roles/mapper.md`) — **`Ready` (`AMO-14`)** — Maps every source file, routine, and dependency edge read-only.
 3. **Extractor** (`.agents/roles/extractor.md`) — **`Ready` (`AMO-14`)** — Documents purpose, inputs/outputs, equations, risks, and source line ranges; asks the engineer when unsure.
 4. **Porter** (`.agents/roles/porter.md`) — **`Ready` (`AMO-33`)** — Converts one human-approved routine at a time without altering the science or legacy files.
@@ -47,7 +47,7 @@ AMOHC does **not** run custom LLM APIs—your AI editor runs specialist **Roles*
 ### 2. Tools (`13` Ready Core CLI Tools + Read-Only MCP Server)
 Deterministic scripts run on the lab's machine so AI never guesses math or checks:
 1. `tools/check_connector.py` — **`Ready` (`AMO-4`)** — Validates `connector.yaml` paths, license flags, tolerances, and timeouts before running.
-2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-34`; upgrading in `AMO-18`)** — Runs converted code against golden outputs (`PASS` / `FAIL`), rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
+2. `tools/verify.py` — **`Ready` (`AMO-5`, `AMO-18`, `AMO-34`)** — Runs converted code against single or multi-file golden outputs (`PASS` / `FAIL`), forwards `execution.env`, rejects `NaN`/crashes/timeouts, measures speed, and supports `--sandbox` execution.
 3. `tools/sandbox_run.py` + `docker/Dockerfile.sandbox` — **`Ready` (`AMO-34`)** — Runs build/verification commands inside an isolated Linux container (`docker`/`podman`, non-root, `--network=none`, read-only `legacy_path`) or via the Windows WSL 2 bridge (`--backend wsl`).
 4. `tools/check_structure_equivalence.py` — **`Ready` (`AMO-35`)** — AST-based guard proving structure-only layout reorganizations leave function signatures, bodies, classes, and constants untouched.
 5. `tools/setup_adapter.py` — **`Ready` (`AMO-19`)** — Read-only repo scanner and interactive draft generator (`scan` / `draft`) detecting license, build files (`Makefile`/`CMakeLists.txt`), Slurm/MPI/OpenMP/CUDA clues, and initializing `connector.yaml` + `progress.md`.
@@ -59,7 +59,7 @@ Deterministic scripts run on the lab's machine so AI never guesses math or check
 11. `tools/_template.py` + `tools/registry.yaml` — **`Ready` (`AMO-29`, `AMO-30`)** — Extensible plug-in tool SDK (`--connector`, `--json`, `--sandbox`, custom parser hooks, exit codes `0`/`1`/`2`, safety guards), `execution.submit_cmd` / `verification.extractor_cmd` hooks, and capability-tagged registry ([contributor guide](docs/contributing-tools.md)); lab-specific helpers stay in `connectors/<name>/tools/`.
 12. `tools/eval_harness.py` — **`Ready` (`AMO-29`)** — Automated agentic harness evaluator checking registry/disk sync, `.agents/` role & skill wiring, adapter-local tools, end-to-end multi-agent workflow replay, and red-team safety guardrails.
 13. `tools/check_lesson.py` — **`Ready` (`AMO-31`)** — Validates Lesson Card schema, strips/blocks private paths, emails, secrets, and project identifiers, and safely rebuilds `knowledge_base/index.json` before a Lesson Card joins the **Self-Evolving Central Brain**.
-* **AMOHC MCP Server (`mcp_server/`)** — **`Ready` (`AMO-10`, `AMO-11`, `AMO-39`)** *(Lesson tools in `AMO-32`)* — Read-only online (`amohcmcp.vercel.app`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `get_connector_template`, `list_docs`, `get_doc`, and planned `search_lessons` / `get_lesson`.
+* **AMOHC MCP Server (`mcp_server/`)** — **`Ready` (`AMO-10`, `AMO-11`, `AMO-39`, `AMO-32`)** — Read-only online (`amohcmcp.vercel.app`) + offline `stdio` server providing `get_version`, `list_skills`, `get_skill`, `list_roles`, `get_role`, `get_workflow`, `get_connector_template`, `list_docs`, `get_doc`, `search_lessons`, and `get_lesson`.
 
 ---
 
@@ -86,7 +86,7 @@ A **Lesson Card** is a small, sanitized rule (`id`, `languages`, `topic`, `sympt
   1. **YAML scientific notation (`1e-6` vs `1.0e-6`):** YAML 1.1 parses `1e-6` as text instead of a float unless written with a decimal.
   2. **`NaN` / `Inf` silent-pass guard:** Never let regex number extractors skip `NaN` or `Inf`.
   3. **Fortran vs. Python indexing:** Catch 1-based vs. 0-based bounds and column-major array layout traps.
-* **Continuous growth (`AMO-31` Ready; `AMO-32` MCP serving next):** Every new real-world `FAIL` → fix → `PASS` cycle can distill a Lesson Card via `.agents/skills/distill-lesson/SKILL.md`, validate zero leaks via `tools/check_lesson.py`, obtain engineer review, and open a PR into `knowledge_base/lessons/`.
+* **Continuous growth (`AMO-31`, `AMO-32` Ready):** Every new real-world `FAIL` → fix → `PASS` cycle can distill a Lesson Card via `.agents/skills/distill-lesson/SKILL.md`, validate zero leaks via `tools/check_lesson.py`, obtain engineer review, and open a PR into `knowledge_base/lessons/` (served live via `search_lessons` / `get_lesson`).
 
 ## What We Are Building
 Instead of asking an AI to rewrite an entire legacy codebase in one go, we are building a structured environment where AI agents can:
@@ -99,7 +99,7 @@ Instead of asking an AI to rewrite an entire legacy codebase in one go, we are b
 Whenever you open this repository, start here and follow the current stage:
 
 - **Current branch:** `main`
-- **Current stage:** Milestone 1 complete (`v0.1.0`) — moving into Milestone 2 (Full 7-Step Workflow & Fortran)
+- **Current stage:** `v0.2.0` complete (Milestones 1–4 & MME Kanban ready) — running pure generic harness cleanup & readiness gate before real-world HPC pilot (`AMO-22` + `AMO-27`)
 
 ## How We Process Work (One Loop at a Time)
 We do not build everything at once. Every cycle follows four simple steps:
@@ -119,11 +119,12 @@ Because every legacy codebase and domain is different, do not append codebase-sp
 - `.agents/roles/` — Specialist role cards defining WHO owns what and their permissions
 - `.agents/skills/` — Reusable step-by-step HOW-TO playbooks loaded on demand
 - `.github/` — GitHub Actions Verification CI (`workflows/ci.yml`) and anti-cheat `CODEOWNERS` locks
-- `connectors/` — Per-codebase adapter configs (`_template/` + `heat1d_c/`)
+- `connectors/` — Per-codebase adapter configs (`_template/`, `heat1d_c/`, `heat1d_f90/`)
 - `docker/` — Reproducible Linux sandbox container image (`Dockerfile.sandbox`) with `gcc`, `gfortran`, and Python tools
-- `docs/` & `CHANGELOG.md` — Source-of-truth documentation, architecture diagram, and version history (`v0.1.0`)
-- `examples/` — Legacy (read-only), modern, session `progress.md`, and golden/planted-bug test targets (`heat1d_c/`)
-- `tools/` — Deterministic scripts (`check_connector.py`, `verify.py`, `sandbox_run.py`, `check_structure_equivalence.py`)
+- `docs/` & `CHANGELOG.md` — Source-of-truth documentation, architecture diagram, and version history (`v0.2.0`)
+- `examples/` — Legacy (read-only), modern, session `progress.md`, and golden/planted-bug test targets (`heat1d_c/`, `heat1d_f90/`)
+- `mcp_server/` & `api/` — Read-only MCP server (`stdio` + HTTP + Vercel serverless)
+- `tools/` — Deterministic CLI scripts (`tools/registry.yaml`, `check_connector.py`, `verify.py`, `run_benchmarks.py`, `sandbox_run.py`, `map_deps.py`, `check_knowledge.py`, `mme_board.py`, `mme_server.py`, `eval_harness.py`, `check_lesson.py`)
 - `tests/` — Automated `pytest` test suite for AMOHC tools, sandboxes, skills, and docs
 
 ## Local Dev Setup
