@@ -60,14 +60,14 @@ tools:
       - mpi
       - openmp
       - slurm
-    purpose: "Scan a legacy codebase read-only for license, build system, compilers, and MPI/OpenMP/Slurm flags, then draft connector.yaml and progress.md."
-    cli: "python tools/setup_adapter.py {scan <repo> [--json] | draft --repo <repo> --name <project> [--confirm-license]}"
+    purpose: "Scan a legacy codebase read-only for license, build system, compilers, and MPI/OpenMP/Slurm flags, emit smart onboarding recommendations and interactive questions, and draft connector.yaml + progress.md."
+    cli: "python tools/setup_adapter.py {scan <repo> [--json] | draft --repo <repo> --name <project> [--atol <tol>] [--rtol <tol>] [--confirm-license]}"
     inputs:
       - "legacy repository directory or source file"
     outputs:
       - "connectors/<project>/connector.yaml (draft)"
       - "work/<project>/progress.md (draft)"
-      - "optional JSON scan summary"
+      - "JSON scan summary with recommended_* fields and onboarding_questions"
     exit_codes:
       0: "Scan or draft completed"
       1: "Invalid repo path or OS error"
