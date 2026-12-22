@@ -243,3 +243,54 @@ def test_check_env_real_cli_smoke() -> None:
     assert payload["tool"] == "check_env.py"
     assert payload["data"]["recommended_sandbox_backend"] in {"docker", "podman", "wsl", "local"}
     assert "numpy" in payload["data"]["python_frameworks"]
+
+
+def test_check_env_macos_brew_and_fedora_dnf_package_suggestions(monkeypatch) -> None:
+    """check_env emits brew commands on macOS and dnf commands on Fedora/RHEL Linux."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(check_env.shutil, "which", lambda cmd: "/opt/homebrew/bin/brew" if cmd == "brew" else None)
+    monkeypatch.setattr(
+        check_env,
+        "_probe_container_engine",
+        lambda eng, _img, _t: {"installed": False, "daemon_running": False, "image_ready": False, "detail": f"{eng} missing"},
+    )
+    monkeypatch.setattr(check_env, "_probe_wsl", lambda _t: {"available": False, "reason": "not windows"})
+    monkeypatch.setattr(
+        check_env,
+        "_probe_native_host",
+        lambda _t: {
+            "platform": "darwin",
+            "os_uname": "Darwin",
+            "package_manager": "brew",
+            "machine": "arm64",
+            "sudo_noninteractive": False,
+            "tools": {"gcc": False, "mpif90": False},
+            "tool_paths": {},
+            "libraries": {"mpi": False, "fftw3": False, "blas": True, "lapack": True},
+            "python": {"python": "3.12.0", "packages": {"numpy": {"available": True, "blocked_by_policy": False}}},
+        },
+    )
+    mac_payload = check_env.probe_environment(deps=["mpi", "fftw3", "blas"])
+    assert mac_payload["recommended_sandbox_backend"] == "local"
+    assert mac_payload["setup_commands"] == ["brew install open-mpi fftw"]
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(
+        check_env,
+        "_probe_native_host",
+        lambda _t: {
+            "platform": "linux",
+            "os_uname": "Linux",
+            "package_manager": "dnf",
+            "machine": "x86_64",
+            "sudo_noninteractive": False,
+            "tools": {"gfortran": False, "mpif90": False},
+            "tool_paths": {},
+            "libraries": {"mpi": False},
+            "python": {"python": "3.12.0", "packages": {"numpy": {"available": True, "blocked_by_policy": False}}},
+        },
+    )
+    dnf_payload = check_env.probe_environment(deps=["gfortran", "mpi"])
+    assert dnf_payload["recommended_sandbox_backend"] == "local"
+    assert dnf_payload["setup_commands"] == ["sudo dnf install -y gcc-gfortran openmpi-devel"]
+

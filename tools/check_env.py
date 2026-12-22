@@ -41,6 +41,34 @@ HPC_APT_PACKAGES: dict[str, tuple[str, ...]] = {
     "hdf5": ("libhdf5-dev",),
     "netcdf": ("libnetcdf-dev",),
 }
+HPC_BREW_PACKAGES: dict[str, tuple[str, ...]] = {
+    "gcc": ("gcc",),
+    "g++": ("gcc",),
+    "gfortran": ("gcc",),
+    "make": ("make",),
+    "cmake": ("cmake",),
+    "pkg-config": ("pkg-config",),
+    "mpi": ("open-mpi",),
+    "fftw3": ("fftw",),
+    "blas": ("openblas",),
+    "lapack": ("lapack",),
+    "hdf5": ("hdf5",),
+    "netcdf": ("netcdf",),
+}
+HPC_DNF_PACKAGES: dict[str, tuple[str, ...]] = {
+    "gcc": ("gcc",),
+    "g++": ("gcc-c++",),
+    "gfortran": ("gcc-gfortran",),
+    "make": ("make",),
+    "cmake": ("cmake",),
+    "pkg-config": ("pkgconf-pkg-config",),
+    "mpi": ("openmpi-devel",),
+    "fftw3": ("fftw-devel",),
+    "blas": ("openblas-devel",),
+    "lapack": ("lapack-devel",),
+    "hdf5": ("hdf5-devel",),
+    "netcdf": ("netcdf-devel",),
+}
 DEP_ALIASES: dict[str, str] = {
     "openmpi": "mpi",
     "mpif90": "mpi",
@@ -95,11 +123,30 @@ print(json.dumps({"python": sys.version.split()[0], "executable": sys.executable
 """.strip()
 
 _POSIX_PROBE_SCRIPT = r"""
+os_uname=$(uname -s 2>/dev/null || echo "Unknown")
+pkg_mgr="none"
+if command -v brew >/dev/null 2>&1; then
+  pkg_mgr="brew"
+elif command -v apt-get >/dev/null 2>&1; then
+  pkg_mgr="apt-get"
+elif command -v dnf >/dev/null 2>&1; then
+  pkg_mgr="dnf"
+elif command -v yum >/dev/null 2>&1; then
+  pkg_mgr="yum"
+elif command -v pacman >/dev/null 2>&1; then
+  pkg_mgr="pacman"
+fi
+brew_prefix=""
+if [ "$pkg_mgr" = "brew" ]; then
+  brew_prefix=$(brew --prefix 2>/dev/null || true)
+fi
 python_exe=$(command -v python3 || command -v python || true)
 sudo_nopass=0
 if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
   sudo_nopass=1
 fi
+echo "OS_UNAME=$os_uname"
+echo "PKG_MGR=$pkg_mgr"
 echo "SUDO_NOPASS=$sudo_nopass"
 echo "PY_EXE=$python_exe"
 for t in gcc g++ gfortran make cmake pkg-config mpicc mpif90 mpirun; do
@@ -113,19 +160,19 @@ for lib in mpi fftw3 blas lapack hdf5 netcdf; do
       if command -v mpif90 >/dev/null 2>&1 || command -v mpicc >/dev/null 2>&1; then ok=1; fi
       ;;
     fftw3)
-      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists fftw3 >/dev/null 2>&1) || [ -f /usr/include/fftw3.h ] || [ -f /usr/local/include/fftw3.h ]; then ok=1; fi
+      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists fftw3 >/dev/null 2>&1) || [ -f /usr/include/fftw3.h ] || [ -f /usr/local/include/fftw3.h ] || [ -f /opt/homebrew/include/fftw3.h ] || { [ -n "$brew_prefix" ] && [ -f "$brew_prefix/opt/fftw/include/fftw3.h" ]; }; then ok=1; fi
       ;;
     blas)
-      if (command -v pkg-config >/dev/null 2>&1 && (pkg-config --exists blas >/dev/null 2>&1 || pkg-config --exists openblas >/dev/null 2>&1)) || ldconfig -p 2>/dev/null | grep -qE "lib(open)?blas\.so "; then ok=1; fi
+      if (command -v pkg-config >/dev/null 2>&1 && (pkg-config --exists blas >/dev/null 2>&1 || pkg-config --exists openblas >/dev/null 2>&1)) || (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -qE "lib(open)?blas\.so ") || { [ -n "$brew_prefix" ] && [ -d "$brew_prefix/opt/openblas/lib" ]; } || [ -d /System/Library/Frameworks/Accelerate.framework ]; then ok=1; fi
       ;;
     lapack)
-      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists lapack >/dev/null 2>&1) || ldconfig -p 2>/dev/null | grep -qE "liblapack\.so "; then ok=1; fi
+      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists lapack >/dev/null 2>&1) || (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -qE "liblapack\.so ") || { [ -n "$brew_prefix" ] && [ -d "$brew_prefix/opt/lapack/lib" ]; } || [ -d /System/Library/Frameworks/Accelerate.framework ]; then ok=1; fi
       ;;
     hdf5)
-      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists hdf5 >/dev/null 2>&1) || [ -f /usr/include/hdf5.h ] || [ -d /usr/include/hdf5 ]; then ok=1; fi
+      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists hdf5 >/dev/null 2>&1) || [ -f /usr/include/hdf5.h ] || [ -d /usr/include/hdf5 ] || [ -f /opt/homebrew/include/hdf5.h ] || { [ -n "$brew_prefix" ] && [ -d "$brew_prefix/opt/hdf5/include" ]; }; then ok=1; fi
       ;;
     netcdf)
-      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists netcdf >/dev/null 2>&1) || [ -f /usr/include/netcdf.h ]; then ok=1; fi
+      if (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists netcdf >/dev/null 2>&1) || [ -f /usr/include/netcdf.h ] || [ -f /opt/homebrew/include/netcdf.h ] || { [ -n "$brew_prefix" ] && [ -d "$brew_prefix/opt/netcdf/include" ]; }; then ok=1; fi
       ;;
   esac
   echo "LIB:$lib=$ok"
@@ -235,6 +282,8 @@ def _parse_posix_probe_output(stdout: str) -> dict[str, Any]:
     tool_paths: dict[str, str] = {}
     libraries: dict[str, bool] = {}
     sudo_nopass = False
+    os_uname = ""
+    pkg_mgr = "none"
     python_info: dict[str, Any] = {"executable": None, "python": None, "packages": {}}
 
     lines = stdout.splitlines()
@@ -250,7 +299,11 @@ def _parse_posix_probe_output(stdout: str) -> dict[str, Any]:
         if in_py_json:
             py_json_lines.append(line)
             continue
-        if line.startswith("SUDO_NOPASS="):
+        if line.startswith("OS_UNAME="):
+            os_uname = line.split("=", 1)[1].strip()
+        elif line.startswith("PKG_MGR="):
+            pkg_mgr = line.split("=", 1)[1].strip()
+        elif line.startswith("SUDO_NOPASS="):
             sudo_nopass = line.split("=", 1)[1].strip() == "1"
         elif line.startswith("TOOL:"):
             name, _, val = line[5:].partition("=")
@@ -271,6 +324,8 @@ def _parse_posix_probe_output(stdout: str) -> dict[str, Any]:
             pass
 
     return {
+        "os_uname": os_uname,
+        "package_manager": pkg_mgr,
         "sudo_noninteractive": sudo_nopass,
         "tools": tools,
         "tool_paths": tool_paths,
@@ -302,6 +357,8 @@ def _probe_native_host(timeout_seconds: float) -> dict[str, Any]:
 
     libraries: dict[str, bool] = {}
     sudo_nopass = False
+    os_uname = platform.system()
+    pkg_mgr = "none"
     if sys.platform != "win32":
         proc = _run_quick(["bash", "-lc", _POSIX_PROBE_SCRIPT], max(timeout_seconds, 8.0))
         if proc is not None and proc.returncode == 0:
@@ -310,9 +367,14 @@ def _probe_native_host(timeout_seconds: float) -> dict[str, Any]:
             tool_paths.update(parsed["tool_paths"])
             libraries.update(parsed["libraries"])
             sudo_nopass = parsed["sudo_noninteractive"]
+            if parsed.get("os_uname"):
+                os_uname = parsed["os_uname"]
+            pkg_mgr = parsed.get("package_manager", "none")
 
     return {
         "platform": sys.platform,
+        "os_uname": os_uname,
+        "package_manager": pkg_mgr,
         "machine": platform.machine(),
         "sudo_noninteractive": sudo_nopass,
         "tools": tools,
@@ -430,38 +492,67 @@ def _collect_dep_blockers_and_setup(
     tools_map = target_env.get("tools", {})
     libs_map = target_env.get("libraries", {})
 
-    apt_pkgs: list[str] = []
+    is_macos = recommended_backend != "wsl" and (
+        sys.platform == "darwin" or str(target_env.get("os_uname", "")).lower() == "darwin"
+    )
+    pkg_mgr = "apt-get" if recommended_backend == "wsl" else str(target_env.get("package_manager", "none"))
+    if pkg_mgr == "none" and recommended_backend == "local":
+        if is_macos:
+            pkg_mgr = "brew"
+        elif shutil.which("apt-get") is not None:
+            pkg_mgr = "apt-get"
+        elif shutil.which("dnf") is not None:
+            pkg_mgr = "dnf"
+        elif shutil.which("yum") is not None:
+            pkg_mgr = "yum"
+
+    pkg_table = HPC_BREW_PACKAGES if is_macos or pkg_mgr == "brew" else (HPC_DNF_PACKAGES if pkg_mgr in ("dnf", "yum") else HPC_APT_PACKAGES)
+
+    pkgs_to_install: list[str] = []
     missing_items: list[str] = []
     for dep in requested_deps:
         present = bool(tools_map.get(dep) or libs_map.get(dep))
         if not present:
             missing_items.append(dep)
-            for pkg in HPC_APT_PACKAGES.get(dep, ()):
-                if pkg not in apt_pkgs:
-                    apt_pkgs.append(pkg)
+            for pkg in pkg_table.get(dep, ()):
+                if pkg not in pkgs_to_install:
+                    pkgs_to_install.append(pkg)
 
     target_norm = (requested_target or "").strip().lower()
-    wsl_pkgs = target_env.get("python", {}).get("packages", {})
-    need_venv = "jax" in target_norm and not wsl_pkgs.get("jax", {}).get("available")
-    if need_venv:
-        if not wsl_pkgs.get("pip", {}).get("available") and "python3-pip" not in apt_pkgs:
-            apt_pkgs.append("python3-pip")
-        if not wsl_pkgs.get("venv", {}).get("available") and "python3-venv" not in apt_pkgs:
-            apt_pkgs.append("python3-venv")
+    env_pkgs = target_env.get("python", {}).get("packages", {})
+    need_venv = "jax" in target_norm and not env_pkgs.get("jax", {}).get("available")
+    if need_venv and pkg_mgr == "apt-get":
+        if not env_pkgs.get("pip", {}).get("available") and "python3-pip" not in pkgs_to_install:
+            pkgs_to_install.append("python3-pip")
+        if not env_pkgs.get("venv", {}).get("available") and "python3-venv" not in pkgs_to_install:
+            pkgs_to_install.append("python3-venv")
 
-    if apt_pkgs:
+    if pkgs_to_install:
         prefix = "sudo " if not target_env.get("sudo_noninteractive") else ""
-        apt_cmd = f"{prefix}apt-get update && {prefix}apt-get install -y {' '.join(apt_pkgs)}"
+        if pkg_mgr == "brew":
+            if shutil.which("brew") is None and is_macos:
+                install_cmd = f"Install Homebrew (https://brew.sh), then run: brew install {' '.join(pkgs_to_install)}"
+            else:
+                install_cmd = f"brew install {' '.join(pkgs_to_install)}"
+        elif pkg_mgr in ("dnf", "yum"):
+            install_cmd = f"{prefix}{pkg_mgr} install -y {' '.join(pkgs_to_install)}"
+        elif pkg_mgr == "apt-get":
+            install_cmd = f"{prefix}apt-get update && {prefix}apt-get install -y {' '.join(pkgs_to_install)}"
+        else:
+            install_cmd = (
+                f"Load HPC module / install dependencies for {', '.join(missing_items)} "
+                f"(or start Docker/Podman and use --sandbox)."
+            )
         if recommended_backend == "wsl":
-            apt_cmd = f"In WSL terminal run: {apt_cmd}"
-        setup_commands.append(apt_cmd)
+            install_cmd = f"In WSL terminal run: {install_cmd}"
+        setup_commands.append(install_cmd)
         blockers.append(
             {
                 "id": f"{env_label}-missing-toolchain",
                 "component": "system_dependencies",
                 "target": ", ".join(missing_items) if missing_items else "python3-pip/venv",
-                "message": f"Missing {env_label} package(s) for {', '.join(missing_items or ['python venv'])}: {' '.join(apt_pkgs)}",
-                "fix_command": apt_cmd,
+                "message": f"Missing {env_label} package(s) for {', '.join(missing_items or ['python venv'])}: {' '.join(pkgs_to_install)}",
+                "fix_command": install_cmd,
             }
         )
 

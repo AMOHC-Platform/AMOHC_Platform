@@ -50,7 +50,30 @@ def windows_to_wsl_path(path: Path | str) -> str:
 
 
 def _docker_like_available(engine: str) -> bool:
-    return shutil.which(engine) is not None
+    """Return True only when the container CLI is installed AND its daemon responds."""
+    exe = shutil.which(engine)
+    if exe is None:
+        return False
+    try:
+        probe = subprocess.run(
+            [exe, "info"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return probe.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _stopped_container_clis() -> list[str]:
+    """Return container engine names whose CLI exists on PATH while daemon is unreachable."""
+    stopped: list[str] = []
+    for engine in CONTAINER_BACKENDS:
+        if shutil.which(engine) is not None and not _docker_like_available(engine):
+            stopped.append(engine)
+    return stopped
 
 
 def _wsl_distro_available() -> bool:
@@ -81,6 +104,12 @@ def resolve_backend(requested: str = "auto", require_container: bool = False) ->
 
     if backend in CONTAINER_BACKENDS:
         if not _docker_like_available(backend):
+            if shutil.which(backend) is not None:
+                raise RuntimeError(
+                    f"Sandbox backend '{backend}' CLI is installed, but its daemon/service is not running. "
+                    f"Start {backend} (e.g. Docker Desktop / dockerd / rootless service), "
+                    "use another backend, or omit --sandbox on Linux/macOS to run natively."
+                )
             raise RuntimeError(
                 f"Sandbox backend '{backend}' requested, but `{backend}` CLI was not found on PATH."
             )
@@ -102,12 +131,24 @@ def resolve_backend(requested: str = "auto", require_container: bool = False) ->
     if not require_container and _wsl_distro_available():
         return "wsl"
 
+    stopped = _stopped_container_clis()
+    stopped_hint = (
+        f" Detected installed CLI with stopped daemon: {', '.join(stopped)}."
+        if stopped
+        else ""
+    )
     if require_container:
         raise RuntimeError(
-            "No container sandbox runtime found (Docker or Podman required for strict isolation)."
+            f"No container sandbox runtime found (Docker or Podman required for strict isolation).{stopped_hint}"
         )
+    native_hint = (
+        " On Linux/macOS without Docker or Podman, omit --sandbox to execute directly with host compilers."
+        if sys.platform != "win32"
+        else ""
+    )
     raise RuntimeError(
         "No sandbox runtime found. Install Docker, Podman, or (on Windows) a WSL Linux distribution."
+        f"{stopped_hint}{native_hint}"
     )
 
 
@@ -144,6 +185,7 @@ def build_container_command(
     except ValueError:
         container_wd = "/workspace"
 
+    user_spec = _container_user_spec()
     args = [
         engine,
         "run",
@@ -151,13 +193,23 @@ def build_container_command(
         "--name",
         name,
         "--network=none",
-        "--user",
-        _container_user_spec(),
-        "-e",
-        "HOME=/tmp",
-        "-v",
-        f"{ws_abs}:/workspace",
     ]
+    if engine == "podman" and sys.platform.startswith("linux") and user_spec != "amohc":
+        args.append("--userns=keep-id")
+    args.extend(
+        [
+            "--user",
+            user_spec,
+            "-e",
+            "HOME=/tmp",
+            "-e",
+            "TMPDIR=/tmp",
+            "-e",
+            "OMPI_MCA_orte_tmpdir_base=/tmp",
+            "-v",
+            f"{ws_abs}:/workspace",
+        ]
+    )
 
     if legacy_path is not None:
         leg_abs = legacy_path.resolve()
@@ -208,6 +260,21 @@ def build_image(
     )
 
 
+def _looks_like_missing_image(stderr_text: str) -> bool:
+    lowered = stderr_text.lower()
+    return any(
+        marker in lowered
+        for marker in (
+            "unable to find image",
+            "no such image",
+            "image not known",
+            "pull access denied",
+            "repository name must be canonical",
+            "manifest unknown",
+        )
+    )
+
+
 def run_in_sandbox(
     cmd: str,
     workspace_root: Path,
@@ -219,6 +286,7 @@ def run_in_sandbox(
     legacy_path: Path | None = None,
     require_container: bool = False,
     env: dict[str, str] | None = None,
+    auto_build_missing_image: bool = True,
 ) -> SandboxResult:
     """Execute a shell command inside the selected sandbox backend with timeout enforcement."""
     resolved_wd = working_dir if working_dir is not None else workspace_root
@@ -262,6 +330,52 @@ def run_in_sandbox(
             backend=chosen,
             timed_out=True,
         )
+
+    if (
+        chosen in CONTAINER_BACKENDS
+        and auto_build_missing_image
+        and completed.returncode != 0
+        and image == DEFAULT_IMAGE
+        and (workspace_root / "docker" / "Dockerfile.sandbox").is_file()
+        and _looks_like_missing_image(completed.stderr)
+    ):
+        build_res = build_image(workspace_root, engine=chosen, image=image)
+        if build_res.returncode != 0:
+            elapsed = time.perf_counter() - start
+            err_msg = (
+                f"Auto-build of `{image}` with {chosen} failed:\n"
+                f"{(build_res.stderr or build_res.stdout).strip()}"
+            )
+            return SandboxResult(
+                returncode=build_res.returncode,
+                stdout=completed.stdout,
+                stderr=err_msg,
+                elapsed_seconds=elapsed,
+                backend=chosen,
+                timed_out=False,
+            )
+        start = time.perf_counter()
+        try:
+            completed = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as exc:
+            elapsed = time.perf_counter() - start
+            if container_name is not None:
+                subprocess.run([chosen, "rm", "-f", container_name], capture_output=True)
+            stdout_text = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr_text = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            return SandboxResult(
+                returncode=124,
+                stdout=stdout_text,
+                stderr=stderr_text,
+                elapsed_seconds=elapsed,
+                backend=chosen,
+                timed_out=True,
+            )
 
     elapsed = time.perf_counter() - start
     return SandboxResult(
@@ -327,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="Container image tag")
     parser.add_argument("--build-image", action="store_true", help="Build container image before running")
+    parser.add_argument("--no-auto-build", action="store_true", help="Do not auto-build amohc-sandbox:latest when missing")
     parser.add_argument("--require-container", action="store_true", help="Reject non-container backends")
     args = parser.parse_args(argv)
 
@@ -384,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             legacy_path=legacy_path_obj,
             env=wsl_env,
             require_container=args.require_container,
+            auto_build_missing_image=not args.no_auto_build,
         )
     except (RuntimeError, ValueError) as exc:
         print(f"FAIL: {exc}")

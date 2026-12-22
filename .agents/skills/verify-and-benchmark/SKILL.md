@@ -20,10 +20,10 @@ Before running verification, confirm none of these protected assets were modifie
    python tools/check_connector.py <path/to/connector.yaml>
    ```
 2. Build commands inside `--sandbox` automatically expose `$AMOHC_LEGACY_DIR` (container `/legacy_ro` or WSL path) so out-of-tree `Makefile`/`CMake` steps can build into `work/<project>/` without modifying `project.legacy_path`. If `execution.modern_build_cmd` is non-empty, configure it rather than mutating legacy sources.
-3. Run the AMOHC verifier (always add `--sandbox` on Windows or when host compilers/OS security policies differ from the target runtime):
+3. Run the AMOHC verifier (always add `--sandbox` on Windows or when Docker/Podman container isolation is available; omit `--sandbox` on Linux/macOS clusters or laptops running natively without Docker/Podman):
    ```bash
    python tools/verify.py <path/to/connector.yaml>
-   # Or inside sandbox:
+   # Or inside sandbox (Docker/Podman/WSL):
    python tools/verify.py --sandbox <path/to/connector.yaml>
    ```
 
