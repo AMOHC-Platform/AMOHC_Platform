@@ -27,7 +27,7 @@ Before running verification, confirm none of these protected assets were modifie
    python tools/verify.py --sandbox <path/to/connector.yaml>
    ```
 
-## 3. Strict PASS / FAIL Rules
+## 3. Strict PASS / FAIL Rules & `% Error` Reporting
 Treat **any** of the following as an immediate **`FAIL`**:
 * Crash or non-zero exit code
 * `NaN`, `Inf`, or `-Inf` anywhere in output
@@ -37,15 +37,21 @@ Treat **any** of the following as an immediate **`FAIL`**:
 * Skipped check
 
 If verification fails:
-1. Report the exact error, failing index/file, and difference.
-2. Hand back to the `Porter` role to fix the **modern code** (never the verifier, golden output, or tolerances) and re-run.
+1. Report the exact error, failing index/file, numerical difference, and **modernized `% error`** (`max % error`, `mean % error`, or failing index `% error` from `tools/verify.py`).
+2. Still show legacy vs. modernized comparison metrics alongside the error details so the engineer sees exact drift and runtime impact.
+3. Hand back to the `Porter` role to fix the **modern code** (never the verifier, golden output, or tolerances) and re-run.
 
 ## 4. Planted-Bug Sanity Check (When Testing a Benchmark or New Harness)
 When verifying a planted-bug fixture, confirm `tools/verify.py` prints **`FAIL`** and exits non-zero. A verifier that passes a planted bug is broken.
 
-## 5. Record Results & Speed Comparison
-1. Record the `PASS` / `FAIL` status, `max_diff`, legacy runtime, modern runtime, and speedup (`legacy / modern`) in the project's `progress.md` (and `board.json` if present).
-2. Mark the routine's `Status` as `verified` only after all checks pass.
+## 5. Display Benchmark Comparison & `% Error` to Engineer
+After **every** verification / optimization run and upon **project completion**:
+1. Run `python tools/verify.py [--sandbox] <path/to/connector.yaml>` (and pass `--json` / `--report` when needed; when `work/<project>/` exists, `benchmark_report.json` also updates the local MME UI banner automatically).
+2. Always display a concise **Legacy vs. Modernized Benchmark & Error Table** directly to the HPC engineer:
+   * **Status:** `PASS` / `FAIL` (plus matched value count or failing error detail)
+   * **Legacy Avg Runtime (s)** vs. **Modernized Avg Runtime (s)** and **Speedup (`legacy / modern`)** (runs + sandbox)
+   * **Max Abs Error** and **Modernized `% Error` (`max % error` & `mean % error`)** — highlighting the failing index `% error` whenever any error occurred
+3. Record those same metrics in `progress.md` (`## Speed Benchmark & Accuracy Log`) and `board.json`, marking a routine `Verified` only after all checks `PASS`.
 
 ## 6. Proactive Evolution Check (After `FAIL` → Fix → `PASS`)
 1. Even when the user did not ask explicitly, if resolving a failure uncovered a subtle universal numerical, compiler, or array-layout pitfall, finish logging the `PASS`, then draft & pre-check a sanitized Lesson Card with `tools/check_lesson.py` and offer a quick **interactive multiple-choice confirmation** to open a draft PR via `.agents/skills/distill-lesson/SKILL.md` and `tools/contribute_pr.py`.

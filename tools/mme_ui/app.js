@@ -73,6 +73,61 @@ function renderProjectPicker() {
     .join("");
 }
 
+function formatPctMetric(val) {
+  if (val === null || val === undefined) return "N/A";
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "N/A";
+  if (num === 0) return "0.0000%";
+  return num < 1e-4 ? `${num.toExponential(3)}%` : `${num.toFixed(4)}%`;
+}
+
+function renderBenchmarkSummary() {
+  const banner = document.getElementById("benchmarkBanner");
+  const report = currentState?.benchmark_report;
+  if (!report) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    return;
+  }
+
+  const passed = Boolean(report.passed);
+  const statusPill = passed
+    ? `<span class="pill pill-approved">PASS</span>`
+    : `<span class="pill pill-danger">FAIL</span>`;
+  const leg = report.legacy_avg_seconds != null ? `${Number(report.legacy_avg_seconds).toFixed(4)} s` : (passed ? "N/A" : "skipped on FAIL");
+  const mod = report.modern_avg_seconds != null ? `${Number(report.modern_avg_seconds).toFixed(4)} s` : "N/A";
+  const spd = report.speedup != null ? `${Number(report.speedup).toFixed(2)}x` : "N/A";
+  const maxDiff = report.max_diff != null ? Number(report.max_diff).toExponential(2) : "N/A";
+  const maxPct = formatPctMetric(report.max_pct_error);
+  const meanPct = formatPctMetric(report.mean_pct_error);
+  const matchInfo =
+    report.total_values != null && report.matched_values != null
+      ? `${report.matched_values}/${report.total_values} values matched`
+      : passed ? "Verified" : "Verification Error";
+
+  const errHtml =
+    !passed && report.error_detail
+      ? `<div class="benchmark-error-note"><strong>Modernized Error Detail:</strong> ${escapeHtml(report.error_detail)}</div>`
+      : "";
+
+  banner.className = `benchmark-banner ${passed ? "benchmark-pass" : "benchmark-fail"}`;
+  banner.innerHTML = `
+    <div class="benchmark-header">
+      <div class="benchmark-title">${statusPill} <strong>Legacy vs. Modernized Benchmark &amp; Accuracy</strong> <span class="subtitle">(${escapeHtml(matchInfo)})</span></div>
+      <span class="subtitle">${report.sandbox_backend ? `Sandbox: <code>${escapeHtml(report.sandbox_backend)}</code>` : "Local run"}${report.benchmark_runs ? ` &bull; ${escapeHtml(report.benchmark_runs)} run(s)` : ""}</span>
+    </div>
+    <div class="benchmark-metrics">
+      <div class="benchmark-stat"><span>Legacy Avg</span><strong>${escapeHtml(leg)}</strong></div>
+      <div class="benchmark-stat"><span>Modernized Avg</span><strong>${escapeHtml(mod)}</strong></div>
+      <div class="benchmark-stat"><span>Speedup</span><strong>${escapeHtml(spd)}</strong></div>
+      <div class="benchmark-stat"><span>Max Abs Error</span><strong>${escapeHtml(maxDiff)}</strong></div>
+      <div class="benchmark-stat"><span>Max % Error</span><strong class="${!passed ? "text-danger" : ""}">${escapeHtml(maxPct)}</strong></div>
+      <div class="benchmark-stat"><span>Mean % Error</span><strong>${escapeHtml(meanPct)}</strong></div>
+    </div>
+    ${errHtml}
+  `;
+}
+
 function renderSiblingWarning() {
   const banner = document.getElementById("siblingWarningBanner");
   const pending = currentState?.pending_projects || [];
@@ -540,6 +595,7 @@ async function loadState(projectName = null, keepModalOpen = false) {
   currentState = await apiGet(`/api/state${query}`);
   renderProjectPicker();
   renderSiblingWarning();
+  renderBenchmarkSummary();
   renderColumns();
   renderToolRequests();
   if (keepModalOpen && selectedTicketId) {

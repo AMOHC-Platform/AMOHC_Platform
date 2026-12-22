@@ -60,6 +60,7 @@ description: Orchestrate the local MME Kanban board and specialist subagents wit
    * `verifier` (`.agents/roles/verifier.md` + `.agents/skills/verify-and-benchmark/SKILL.md`) for strict `PASS`/`FAIL` verification and speed benchmarking.
    * `optimizer` (`.agents/roles/optimizer.md`) only after `Verifier` confirms `PASS`.
 4. Mark a ticket `Verified` only after `Verifier` reports `PASS` with zero `NaN`/`Inf`/crashes/timeouts, then move to the next unblocked `Approved` ticket.
+5. **Final & Post-Run Benchmark Summary:** After each verification/optimization run and once all tickets complete, display the **Legacy vs. Modernized Benchmark & Accuracy Summary** directly to the HPC engineer (`Legacy Avg (s)`, `Modernized Avg (s)`, `Speedup`, `Max Abs Error`, and **`Max / Mean % Error` in the modernized code** — plus exact failing `% error` / runtime diagnostics if any error occurred), and remind them it is also visible in `work/<project>/progress.md` and the local MME UI (`benchmark_report.json`).
 
 ## 5. Proactive Upstream Contribution Check
 1. After a verified `FAIL` → fix → `PASS` cycle or a completed `reusable_auto_pr` entry in `tool_requests.json`, proactively stage a clean PR preview with `python tools/contribute_pr.py --dry-run --json` even if the engineer did not manually request PR creation.

@@ -22,7 +22,7 @@ except ImportError:
 
 from tools.check_connector import validate_connector  # noqa: E402
 from tools.sandbox_run import ALL_BACKENDS  # noqa: E402
-from tools.verify import VerificationResult, verify_connector  # noqa: E402
+from tools.verify import VerificationResult, format_pct_error, verify_connector  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,8 @@ class BenchmarkCaseResult:
     legacy_avg_seconds: float | None
     modern_avg_seconds: float | None
     wall_seconds: float
+    max_pct_error: float | None = None
+    mean_pct_error: float | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +202,8 @@ def run_benchmark_case(
         legacy_avg_seconds=result.legacy_avg_seconds,
         modern_avg_seconds=result.modern_avg_seconds,
         wall_seconds=elapsed,
+        max_pct_error=result.max_pct_error,
+        mean_pct_error=result.mean_pct_error,
     )
 
 
@@ -303,11 +307,12 @@ def format_suite_report(suite: BenchmarkSuiteResult) -> str:
         expected_label = "expected PASS" if res.case.expected_pass else "expected FAIL"
         actual_label = "PASS" if res.verifier_passed else "FAIL"
         diff_label = f"{res.max_diff:.2e}" if res.max_diff is not None else "-"
+        pct_label = format_pct_error(res.max_pct_error) if (res.max_pct_error is not None or res.max_diff is not None) else "-"
         timing_label = _format_timing(res)
         lines.append(
             f"[{status_tag}] {res.case.case_id} ({res.case.language}, {res.case.kind}): "
             f"verifier={actual_label} ({expected_label}) | max_diff={diff_label} | "
-            f"timing={timing_label} | wall={res.wall_seconds:.2f}s"
+            f"pct_err={pct_label} | timing={timing_label} | wall={res.wall_seconds:.2f}s"
         )
         lines.append(f"       {res.summary}")
         if not res.passed and suite.sandbox_backend is None:
@@ -367,8 +372,15 @@ def suite_to_dict(suite: BenchmarkSuiteResult, base_dir: Path | None = None) -> 
                 "false_pass": res.false_pass,
                 "summary": res.summary,
                 "max_diff": res.max_diff,
+                "max_pct_error": res.max_pct_error,
+                "mean_pct_error": res.mean_pct_error,
                 "legacy_avg_seconds": res.legacy_avg_seconds,
                 "modern_avg_seconds": res.modern_avg_seconds,
+                "speedup": (
+                    round(res.legacy_avg_seconds / res.modern_avg_seconds, 4)
+                    if (res.legacy_avg_seconds is not None and res.modern_avg_seconds is not None and res.modern_avg_seconds > 0)
+                    else None
+                ),
                 "wall_seconds": round(res.wall_seconds, 4),
             }
             for res in suite.results

@@ -29,4 +29,4 @@ Coordinate the end-to-end modernization workflow (`.agents/workflows/modernize-c
 * `tools/contribute_pr.py`
 
 ## Handoff
-Dispatch each `Approved` ticket to its assigned specialist role (`mapper`, `extractor`, `porter`, `structurer`, `verifier`, or `optimizer`) and verify completion via `Verifier` before advancing dependent tickets.
+Dispatch each `Approved` ticket to its assigned specialist role (`mapper`, `extractor`, `porter`, `structurer`, `verifier`, or `optimizer`), verify completion via `Verifier`, and always display the final **Legacy vs. Modernized Benchmark Comparison & `% Error`** summary to the engineer upon completion (and after optimization/verification runs).

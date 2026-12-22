@@ -131,6 +131,7 @@ class MMEWorkspaceState:
                 {"project": active_name, "legacy_language": "", "routines": []},
             )
             tool_requests = self._read_json_optional(project_dir / "tool_requests.json", [])
+            benchmark_report = self._read_json_optional(project_dir / "benchmark_report.json", None)
 
             if project_dir != self.work_dir:
                 work_root = self.work_dir
@@ -150,6 +151,7 @@ class MMEWorkspaceState:
                 "board": self._annotate_tickets(board),
                 "knowledge": knowledge,
                 "tool_requests": tool_requests,
+                "benchmark_report": benchmark_report,
             }
 
     def approve(self, ticket_id: str, *, project_name: str | None = None, notes: str | None = None) -> dict[str, Any]:

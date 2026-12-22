@@ -266,17 +266,19 @@ tools:
     capabilities:
       - verification
       - tolerance-check
+      - pct-error
       - nan-guard
       - multi-file-outputs
       - adapter-tool-hooks
       - speed-benchmark
-    purpose: "Build/run modern code (including optional execution.submit_cmd and verification.extractor_cmd hooks) against single or multi-file golden outputs within atol/rtol, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
-    cli: "python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>"
+      - json-output
+    purpose: "Build/run modern code (including optional execution.submit_cmd and verification.extractor_cmd hooks) against single or multi-file golden outputs within atol/rtol, compute max/mean percentage error, reject NaN/Inf/crashes/timeouts, and benchmark legacy vs. modern speed."
+    cli: "python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] [--json] [--report <path>] <path/to/connector.yaml>"
     inputs:
       - "connector.yaml"
       - "golden output file(s)"
     outputs:
-      - "PASS/FAIL diagnostics, max_diff, and SPEED comparison line"
+      - "PASS/FAIL diagnostics, max_diff, max/mean % error, SPEED comparison, and optional JSON/work report"
     exit_codes:
       0: "PASS (all numeric/text outputs matched within tolerances)"
       1: "FAIL (build/run crash, NaN/Inf, missing/empty output, mismatch, or timeout)"

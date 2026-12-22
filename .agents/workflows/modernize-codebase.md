@@ -13,8 +13,8 @@
 | **3** | Extract inputs, outputs, equations, risks & line ranges | **`Extractor`** | **`extract-knowledge`** | `tools/check_knowledge.py` | Open questions answered by engineer |
 | **4** | Plan bottom-up order & **Human Review Gate** | **`Manager`** + **Engineer** | **`plan-port`** & **`mme-manager`** | `tools/mme_board.py` & `tools/mme_server.py` | **Engineer approves ticket (`Human Approved: yes`)** |
 | **5** | Convert **one** approved routine at a time | **`Porter`** | **`port-routine`** | `tools/check_connector.py` | Only `project.modern_output_path` edited |
-| **6** | Verify outputs (`atol`/`rtol`), check `NaN`/crashes, time speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` & `tools/sandbox_run.py` | Must print `PASS` (fix modern code & repeat on `FAIL`) |
-| **7** | Optimize **only** after correctness passes, then re-verify | **`Optimizer`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` with faster runtime |
+| **6** | Verify outputs (`atol`/`rtol`), compute `% error`, and display legacy vs. modern speed | **`Verifier`** | **`verify-and-benchmark`** | `tools/verify.py` & `tools/sandbox_run.py` | Must print `PASS`; display speedup + `% error` on every run/error |
+| **7** | Optimize **only** after correctness passes, then re-verify & display final benchmark comparison | **`Optimizer`** + **`Manager`** | **`verify-and-benchmark`** | `tools/verify.py` | Must still `PASS` and display legacy vs. modern runtime + `% error` |
 
 ## Harness Health Check (Any Growth PR)
 Run `python tools/eval_harness.py` after updating skills, roles, or tools to verify `tools/registry.yaml` sync, role/skill wiring, adapter-local tools, multi-agent workflow replay, and anti-cheat guardrails.

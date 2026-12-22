@@ -23,11 +23,11 @@
 
 ---
 
-## Speed Benchmark Log
+## Speed Benchmark & Accuracy Log
 
-| Stage | Legacy Avg (s) | Modern Avg (s) | Speedup (`legacy / modern`) | Runs | Command / Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Baseline | `-` | `-` | `-` | `3` | `python tools/verify.py <connector.yaml>` |
+| Stage | Status | Legacy Avg (s) | Modern Avg (s) | Speedup (`legacy / modern`) | Max Abs Error | Max % Error | Runs | Command / Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Baseline | `-` | `-` | `-` | `-` | `-` | `-` | `3` | `python tools/verify.py <connector.yaml>` |
 
 ---
 
