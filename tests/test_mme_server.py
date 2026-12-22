@@ -257,3 +257,48 @@ def test_multi_project_work_root_lists_pending_siblings(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_mme_server_exposes_benchmark_report_and_ui_renders_pct_error(tmp_path: Path) -> None:
+    """/api/state includes benchmark_report.json and static MME UI includes benchmark + % error rendering."""
+    work_dir = tmp_path / "work" / "bench_proj"
+    _seed_workspace(work_dir, project_name="bench_proj")
+    (work_dir / "benchmark_report.json").write_text(
+        json.dumps(
+            {
+                "passed": False,
+                "status": "FAIL",
+                "legacy_avg_seconds": 0.4,
+                "modern_avg_seconds": 0.2,
+                "speedup": 2.0,
+                "max_diff": 0.5,
+                "max_pct_error": 25.0,
+                "mean_pct_error": 12.5,
+                "matched_values": 1,
+                "total_values": 2,
+                "error_detail": "FAIL: Value mismatch at index 1",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    server = create_server(work_dir, host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, raw = _http_get(f"http://127.0.0.1:{port}/api/state")
+        assert status == 200
+        payload = json.loads(raw.decode("utf-8"))
+        assert payload["benchmark_report"]["max_pct_error"] == 25.0
+        assert payload["benchmark_report"]["speedup"] == 2.0
+
+        html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+        js = (UI_DIR / "app.js").read_text(encoding="utf-8")
+        assert "benchmarkBanner" in html
+        assert "renderBenchmarkSummary" in js
+        assert "Max % Error" in js
+    finally:
+        server.shutdown()
+        server.server_close()

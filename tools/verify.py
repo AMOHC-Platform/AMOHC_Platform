@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import json
 import math
 import os
 import re
@@ -63,6 +65,39 @@ class VerificationResult:
     max_diff: float | None = None
     legacy_avg_seconds: float | None = None
     modern_avg_seconds: float | None = None
+    max_pct_error: float | None = None
+    mean_pct_error: float | None = None
+    matched_values: int | None = None
+    total_values: int | None = None
+    sandbox_backend: str | None = None
+    benchmark_runs: int | None = None
+    error_detail: str | None = None
+
+
+@dataclass(frozen=True)
+class _OutputComparison:
+    """Detailed numerical accuracy comparison metrics across expected and actual outputs."""
+
+    passed: bool
+    message: str
+    max_diff: float | None
+    max_pct_error: float | None = None
+    mean_pct_error: float | None = None
+    matched_values: int = 0
+    total_values: int = 0
+    first_mismatch_pct_error: float | None = None
+    zero_ref_nonzero_count: int = 0
+
+
+def format_pct_error(val: float | None, *, zero_ref_nonzero: bool = False) -> str:
+    """Format percentage error cleanly without emitting non-finite tokens."""
+    if val is None:
+        return "N/A (expected=0)" if zero_ref_nonzero else "N/A"
+    if val == 0.0:
+        return "0.0000%"
+    if val < 1.0e-4:
+        return f"{val:.3e}%"
+    return f"{val:.4f}%"
 
 
 def extract_numbers(text: str) -> list[float]:
@@ -275,6 +310,101 @@ def _validate_finite_text_and_numbers(text: str, label: str) -> tuple[list[float
     return numbers, None
 
 
+def _compare_outputs_detailed(
+    expected_text: str,
+    actual_text: str,
+    atol: float,
+    rtol: float,
+) -> _OutputComparison:
+    """Compare expected and actual outputs using atol/rtol, tracking max diff and percentage error."""
+    expected_nums, err = _validate_finite_text_and_numbers(expected_text, "golden output")
+    if err is not None:
+        return _OutputComparison(False, err, None)
+
+    actual_nums, err = _validate_finite_text_and_numbers(actual_text, "modern output")
+    if err is not None:
+        return _OutputComparison(False, err, None)
+
+    assert expected_nums is not None and actual_nums is not None
+
+    if expected_nums or actual_nums:
+        if len(expected_nums) != len(actual_nums):
+            return _OutputComparison(
+                False,
+                f"FAIL: Number count mismatch (expected {len(expected_nums)}, got {len(actual_nums)})",
+                None,
+                total_values=len(expected_nums),
+            )
+
+        max_diff = 0.0
+        pct_errors: list[float] = []
+        matched_count = 0
+        zero_ref_nonzero_count = 0
+        first_fail: tuple[int, float, float, float, float, float | None] | None = None
+
+        for idx, (exp, act) in enumerate(zip(expected_nums, actual_nums)):
+            diff = abs(act - exp)
+            allowed = atol + rtol * abs(exp)
+            if diff > max_diff:
+                max_diff = diff
+
+            if act == exp:
+                pair_pct: float | None = 0.0
+            elif exp != 0.0:
+                pair_pct = (diff / abs(exp)) * 100.0
+            else:
+                pair_pct = None
+                zero_ref_nonzero_count += 1
+
+            if pair_pct is not None:
+                pct_errors.append(pair_pct)
+
+            if diff <= allowed:
+                matched_count += 1
+            elif first_fail is None:
+                first_fail = (idx, exp, act, diff, allowed, pair_pct)
+
+        max_pct: float | None = max(pct_errors) if pct_errors else (0.0 if zero_ref_nonzero_count == 0 else None)
+        mean_pct: float | None = statistics.mean(pct_errors) if pct_errors else (0.0 if zero_ref_nonzero_count == 0 else None)
+        if zero_ref_nonzero_count > 0 and max_pct == 0.0:
+            max_pct = None
+            mean_pct = None
+
+        total = len(expected_nums)
+        if first_fail is not None:
+            f_idx, f_exp, f_act, f_diff, f_allowed, f_pct = first_fail
+            pct_str = format_pct_error(f_pct, zero_ref_nonzero=(f_exp == 0.0 and f_act != 0.0))
+            return _OutputComparison(
+                False,
+                f"FAIL: Value mismatch at index {f_idx}: expected {f_exp}, got {f_act} "
+                f"(diff={f_diff:.2e}, pct_error={pct_str} > allowed={f_allowed:.2e}, atol={atol:.2e}, rtol={rtol:.2e})",
+                max_diff,
+                max_pct_error=max_pct,
+                mean_pct_error=mean_pct,
+                matched_values=matched_count,
+                total_values=total,
+                first_mismatch_pct_error=f_pct,
+                zero_ref_nonzero_count=zero_ref_nonzero_count,
+            )
+
+        return _OutputComparison(
+            True,
+            f"PASS: All {total} numbers matched within tolerance "
+            f"(max_diff={max_diff:.2e}, max_pct_error={format_pct_error(max_pct)}, atol={atol:.2e}, rtol={rtol:.2e})",
+            max_diff,
+            max_pct_error=max_pct,
+            mean_pct_error=mean_pct,
+            matched_values=matched_count,
+            total_values=total,
+            zero_ref_nonzero_count=zero_ref_nonzero_count,
+        )
+
+    if expected_text.strip() == actual_text.strip():
+        return _OutputComparison(True, "PASS: Text output matched exactly.", 0.0, max_pct_error=0.0, mean_pct_error=0.0)
+
+    return _OutputComparison(False, "FAIL: Text output did not match golden output.", None)
+
+
 def _compare_outputs(
     expected_text: str,
     actual_text: str,
@@ -282,49 +412,8 @@ def _compare_outputs(
     rtol: float,
 ) -> tuple[bool, str, float | None]:
     """Compare expected and actual outputs using atol/rtol or exact text fallback."""
-    expected_nums, err = _validate_finite_text_and_numbers(expected_text, "golden output")
-    if err is not None:
-        return False, err, None
-
-    actual_nums, err = _validate_finite_text_and_numbers(actual_text, "modern output")
-    if err is not None:
-        return False, err, None
-
-    assert expected_nums is not None and actual_nums is not None
-
-    if expected_nums or actual_nums:
-        if len(expected_nums) != len(actual_nums):
-            return (
-                False,
-                f"FAIL: Number count mismatch (expected {len(expected_nums)}, got {len(actual_nums)})",
-                None,
-            )
-
-        max_diff = 0.0
-        for idx, (exp, act) in enumerate(zip(expected_nums, actual_nums)):
-            diff = abs(act - exp)
-            allowed = atol + rtol * abs(exp)
-            if diff > max_diff:
-                max_diff = diff
-            if diff > allowed:
-                return (
-                    False,
-                    f"FAIL: Value mismatch at index {idx}: expected {exp}, got {act} "
-                    f"(diff={diff:.2e} > allowed={allowed:.2e}, atol={atol:.2e}, rtol={rtol:.2e})",
-                    max_diff,
-                )
-
-        return (
-            True,
-            f"PASS: All {len(expected_nums)} numbers matched within tolerance "
-            f"(max_diff={max_diff:.2e}, atol={atol:.2e}, rtol={rtol:.2e})",
-            max_diff,
-        )
-
-    if expected_text.strip() == actual_text.strip():
-        return True, "PASS: Text output matched exactly.", 0.0
-
-    return False, "FAIL: Text output did not match golden output.", None
+    comp = _compare_outputs_detailed(expected_text, actual_text, atol, rtol)
+    return comp.passed, comp.message, comp.max_diff
 
 
 def _benchmark_command(
@@ -501,6 +590,147 @@ def _resolve_sandbox_option(cli_backend: str | None, execution: dict[str, Any]) 
     return None
 
 
+def _format_comparison_summary(
+    *,
+    passed: bool,
+    atol: float | None = None,
+    rtol: float | None = None,
+    max_diff: float | None = None,
+    max_pct_error: float | None = None,
+    mean_pct_error: float | None = None,
+    matched_values: int | None = None,
+    total_values: int | None = None,
+    legacy_avg: float | None = None,
+    modern_avg: float | None = None,
+    benchmark_runs: int | None = None,
+    sandbox_backend: str | None = None,
+    legacy_configured: bool = False,
+    error_detail: str | None = None,
+    zero_ref_nonzero_count: int = 0,
+) -> str:
+    """Render an engineer-facing Legacy vs. Modernized benchmark and error comparison block."""
+    status_line = "PASS" if passed else "FAIL"
+    if total_values is not None and total_values > 0 and matched_values is not None:
+        status_line = f"{status_line} ({matched_values}/{total_values} values matched)"
+
+    diff_str = f"{max_diff:.2e}" if max_diff is not None else "N/A"
+    if atol is not None and rtol is not None and max_diff is not None:
+        diff_str = f"{diff_str} (atol={atol:.2e}, rtol={rtol:.2e})"
+
+    if max_pct_error is not None:
+        mean_str = format_pct_error(mean_pct_error)
+        extra = f"; +{zero_ref_nonzero_count} zero-ref mismatch" if zero_ref_nonzero_count > 0 else ""
+        pct_str = f"max={format_pct_error(max_pct_error)}, mean={mean_str}{extra}"
+    elif zero_ref_nonzero_count > 0:
+        pct_str = f"N/A (expected=0 on {zero_ref_nonzero_count} value(s); max_abs_diff={diff_str})"
+    elif passed:
+        pct_str = "0.0000%"
+    else:
+        pct_str = "N/A (non-numeric, missing, or crash error)"
+
+    runs_suffix = f" (runs={benchmark_runs})" if benchmark_runs else ""
+    if legacy_avg is not None:
+        legacy_str = f"{legacy_avg:.4f} s{runs_suffix}"
+    elif legacy_configured and not passed:
+        legacy_str = "skipped on verification FAIL"
+    else:
+        legacy_str = "not configured"
+
+    if modern_avg is not None:
+        modern_label = f"{modern_avg:.4f} s{runs_suffix}" if passed else f"{modern_avg:.4f} s (last run before FAIL)"
+    else:
+        modern_label = "N/A (did not complete)"
+
+    if legacy_avg is not None and modern_avg is not None and modern_avg > 0 and legacy_avg > 0:
+        speedup = legacy_avg / modern_avg
+        if legacy_avg >= modern_avg:
+            pct = (legacy_avg - modern_avg) / legacy_avg * 100.0
+            speed_str = f"{speedup:.2f}x ({pct:.1f}% faster)"
+        else:
+            pct = (modern_avg - legacy_avg) / legacy_avg * 100.0
+            speed_str = f"{speedup:.2f}x ({pct:.1f}% slower)"
+    else:
+        speed_str = "N/A"
+
+    lines = [
+        "BENCHMARK & ERROR COMPARISON (Legacy vs. Modernized)",
+        f"  Status         : {status_line}",
+    ]
+    if not passed and error_detail:
+        lines.append(f"  Error Reason   : {error_detail}")
+    lines.extend(
+        [
+            f"  Max Abs Error  : {diff_str}",
+            f"  Modern % Error : {pct_str}",
+            f"  Legacy Avg     : {legacy_str}",
+            f"  Modernized Avg : {modern_label}",
+            f"  Speedup        : {speed_str}",
+        ]
+    )
+    if sandbox_backend:
+        lines.append(f"  Sandbox        : {sandbox_backend}")
+    return "\n".join(lines)
+
+
+def result_to_dict(
+    result: VerificationResult,
+    *,
+    project_name: str | None = None,
+    connector_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Serialize a VerificationResult into JSON-friendly metrics for CLI, reports, and MME UI."""
+    speedup: float | None = None
+    if result.legacy_avg_seconds is not None and result.modern_avg_seconds is not None and result.modern_avg_seconds > 0:
+        speedup = round(result.legacy_avg_seconds / result.modern_avg_seconds, 4)
+
+    return {
+        "schema_version": "1.0",
+        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "project": project_name or None,
+        "connector_path": Path(connector_path).as_posix() if connector_path else None,
+        "passed": result.passed,
+        "status": "PASS" if result.passed else "FAIL",
+        "max_diff": result.max_diff,
+        "max_pct_error": result.max_pct_error,
+        "mean_pct_error": result.mean_pct_error,
+        "matched_values": result.matched_values,
+        "total_values": result.total_values,
+        "legacy_avg_seconds": result.legacy_avg_seconds,
+        "modern_avg_seconds": result.modern_avg_seconds,
+        "speedup": speedup,
+        "benchmark_runs": result.benchmark_runs,
+        "sandbox_backend": result.sandbox_backend,
+        "error_detail": result.error_detail,
+        "message": result.message,
+    }
+
+
+def _persist_project_benchmark_report(
+    result: VerificationResult,
+    *,
+    root: Path,
+    project_name: str,
+    connector_path: Path,
+    legacy_path: Path | None,
+) -> None:
+    """Persist benchmark_report.json inside an existing work/<project>/ folder (never touching legacy_path)."""
+    if not project_name:
+        return
+    work_proj_dir = (root / "work" / project_name).resolve()
+    if not work_proj_dir.is_dir():
+        return
+    report_path = (work_proj_dir / "benchmark_report.json").resolve()
+    if legacy_path is not None:
+        leg_abs = legacy_path.resolve()
+        if report_path == leg_abs or report_path.is_relative_to(leg_abs):
+            return
+    payload = result_to_dict(result, project_name=project_name, connector_path=connector_path)
+    try:
+        report_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def verify_connector(
     connector_path: Path,
     base_dir: Path | None = None,
@@ -589,6 +819,62 @@ def verify_connector(
     if isinstance(benchmark_runs, bool) or not isinstance(benchmark_runs, int) or benchmark_runs < 1:
         return VerificationResult(False, "FAIL: verification.benchmark_runs must be an integer >= 1")
 
+    proj_name = str(project.get("name", "")).strip()
+
+    def _fail_with_summary(
+        err_msg: str,
+        *,
+        max_diff_val: float | None = None,
+        max_pct_val: float | None = None,
+        mean_pct_val: float | None = None,
+        matched_val: int | None = None,
+        total_val: int | None = None,
+        modern_elapsed: float | None = None,
+        legacy_avg_val: float | None = None,
+        sandbox_val: str | None = None,
+        runs_val: int | None = None,
+        zero_ref_count: int = 0,
+    ) -> VerificationResult:
+        summary_block = _format_comparison_summary(
+            passed=False,
+            atol=atol,
+            rtol=rtol,
+            max_diff=max_diff_val,
+            max_pct_error=max_pct_val,
+            mean_pct_error=mean_pct_val,
+            matched_values=matched_val,
+            total_values=total_val,
+            legacy_avg=legacy_avg_val,
+            modern_avg=modern_elapsed,
+            benchmark_runs=runs_val,
+            sandbox_backend=sandbox_val,
+            legacy_configured=bool(legacy_cmd),
+            error_detail=err_msg,
+            zero_ref_nonzero_count=zero_ref_count,
+        )
+        res = VerificationResult(
+            passed=False,
+            message=f"{err_msg}\n\n{summary_block}",
+            max_diff=max_diff_val,
+            legacy_avg_seconds=legacy_avg_val,
+            modern_avg_seconds=modern_elapsed,
+            max_pct_error=max_pct_val,
+            mean_pct_error=mean_pct_val,
+            matched_values=matched_val,
+            total_values=total_val,
+            sandbox_backend=sandbox_val,
+            benchmark_runs=runs_val,
+            error_detail=err_msg,
+        )
+        _persist_project_benchmark_report(
+            res,
+            root=root,
+            project_name=proj_name,
+            connector_path=connector_path,
+            legacy_path=legacy_path,
+        )
+        return res
+
     if modern_build_cmd:
         _, build_err = _run_shell_command(
             modern_build_cmd,
@@ -601,7 +887,7 @@ def verify_connector(
             env=env_vars,
         )
         if build_err is not None:
-            return VerificationResult(False, build_err)
+            return _fail_with_summary(build_err, sandbox_val=effective_sandbox, runs_val=benchmark_runs)
 
     modern_run_env = dict(env_vars) if env_vars else {}
     if submit_cmd:
@@ -619,13 +905,20 @@ def verify_connector(
         env=effective_env,
     )
     if run_err is not None:
-        return VerificationResult(False, run_err)
+        return _fail_with_summary(run_err, sandbox_val=effective_sandbox, runs_val=benchmark_runs)
     assert first_run is not None
     used_backend = first_run.sandbox_backend
 
     max_diff: float | None = None
+    max_pct_error: float | None = None
+    weighted_pct_sum = 0.0
+    weighted_pct_count = 0
+    matched_values = 0
+    total_values = 0
+    zero_ref_nonzero_total = 0
     per_file_lines: list[str] = []
     single_msg = ""
+
     for spec in output_specs:
         actual_text, read_err = _collect_actual_output(
             spec,
@@ -639,29 +932,70 @@ def verify_connector(
         )
         if read_err is not None:
             err_msg = f"{read_err} (output={spec.name})" if len(output_specs) > 1 else read_err
-            return VerificationResult(False, err_msg, max_diff=max_diff)
+            cur_mean = (weighted_pct_sum / weighted_pct_count) if weighted_pct_count > 0 else None
+            return _fail_with_summary(
+                err_msg,
+                max_diff_val=max_diff,
+                max_pct_val=max_pct_error,
+                mean_pct_val=cur_mean,
+                matched_val=matched_values if total_values > 0 else None,
+                total_val=total_values if total_values > 0 else None,
+                modern_elapsed=first_run.elapsed_seconds,
+                sandbox_val=used_backend,
+                runs_val=benchmark_runs,
+                zero_ref_count=zero_ref_nonzero_total,
+            )
         assert actual_text is not None
 
         expected_text = spec.golden_path.read_text(encoding="utf-8")
-        passed, file_msg, file_max_diff = _compare_outputs(expected_text, actual_text, spec.atol, spec.rtol)
-        if file_max_diff is not None:
-            max_diff = file_max_diff if max_diff is None else max(max_diff, file_max_diff)
-        if not passed:
-            fail_msg = f"{file_msg} (output={spec.name})" if len(output_specs) > 1 else file_msg
-            return VerificationResult(False, fail_msg, max_diff=max_diff)
+        comp = _compare_outputs_detailed(expected_text, actual_text, spec.atol, spec.rtol)
+        if comp.max_diff is not None:
+            max_diff = comp.max_diff if max_diff is None else max(max_diff, comp.max_diff)
+        if comp.max_pct_error is not None:
+            max_pct_error = comp.max_pct_error if max_pct_error is None else max(max_pct_error, comp.max_pct_error)
+        if comp.mean_pct_error is not None and comp.total_values > 0:
+            weighted_pct_sum += comp.mean_pct_error * comp.total_values
+            weighted_pct_count += comp.total_values
+        matched_values += comp.matched_values
+        total_values += comp.total_values
+        zero_ref_nonzero_total += comp.zero_ref_nonzero_count
 
-        single_msg = file_msg
-        diff_display = f"{file_max_diff:.3e}" if file_max_diff is not None else "0.000e+00"
+        if not comp.passed:
+            fail_msg = f"{comp.message} (output={spec.name})" if len(output_specs) > 1 else comp.message
+            cur_mean = (weighted_pct_sum / weighted_pct_count) if weighted_pct_count > 0 else comp.mean_pct_error
+            return _fail_with_summary(
+                fail_msg,
+                max_diff_val=max_diff,
+                max_pct_val=max_pct_error,
+                mean_pct_val=cur_mean,
+                matched_val=matched_values if total_values > 0 else None,
+                total_val=total_values if total_values > 0 else None,
+                modern_elapsed=first_run.elapsed_seconds,
+                sandbox_val=used_backend,
+                runs_val=benchmark_runs,
+                zero_ref_count=zero_ref_nonzero_total,
+            )
+
+        single_msg = comp.message
+        diff_display = f"{comp.max_diff:.3e}" if comp.max_diff is not None else "0.000e+00"
+        pct_display = format_pct_error(comp.max_pct_error)
         per_file_lines.append(
-            f"  - {spec.name}: max_diff={diff_display} (atol={spec.atol:g}, rtol={spec.rtol:g})"
+            f"  - {spec.name}: max_diff={diff_display}, max_pct_error={pct_display} (atol={spec.atol:g}, rtol={spec.rtol:g})"
         )
 
+    mean_pct_error: float | None = (
+        weighted_pct_sum / weighted_pct_count
+        if weighted_pct_count > 0
+        else (0.0 if zero_ref_nonzero_total == 0 else None)
+    )
     if len(output_specs) == 1:
         msg = single_msg
     else:
         overall_display = f"{max_diff:.3e}" if max_diff is not None else "0.000e+00"
+        overall_pct = format_pct_error(max_pct_error)
         msg = (
-            f"PASS: All {len(output_specs)} outputs matched within tolerance (max_diff={overall_display}).\n"
+            f"PASS: All {len(output_specs)} outputs matched within tolerance "
+            f"(max_diff={overall_display}, max_pct_error={overall_pct}).\n"
             + "\n".join(per_file_lines)
         )
 
@@ -678,7 +1012,18 @@ def verify_connector(
         env=effective_env,
     )
     if bench_err is not None:
-        return VerificationResult(False, bench_err, max_diff=max_diff)
+        return _fail_with_summary(
+            bench_err,
+            max_diff_val=max_diff,
+            max_pct_val=max_pct_error,
+            mean_pct_val=mean_pct_error,
+            matched_val=matched_values if total_values > 0 else None,
+            total_val=total_values if total_values > 0 else None,
+            modern_elapsed=first_run.elapsed_seconds,
+            sandbox_val=used_backend,
+            runs_val=benchmark_runs,
+            zero_ref_count=zero_ref_nonzero_total,
+        )
     assert modern_avg is not None
     if bench_backend is not None:
         used_backend = bench_backend
@@ -697,7 +1042,18 @@ def verify_connector(
                 env=env_vars,
             )
             if leg_build_err is not None:
-                return VerificationResult(False, leg_build_err, max_diff=max_diff)
+                return _fail_with_summary(
+                    leg_build_err,
+                    max_diff_val=max_diff,
+                    max_pct_val=max_pct_error,
+                    mean_pct_val=mean_pct_error,
+                    matched_val=matched_values if total_values > 0 else None,
+                    total_val=total_values if total_values > 0 else None,
+                    modern_elapsed=modern_avg,
+                    sandbox_val=used_backend,
+                    runs_val=benchmark_runs,
+                    zero_ref_count=zero_ref_nonzero_total,
+                )
 
         legacy_avg, leg_backend, leg_err = _benchmark_command(
             legacy_cmd,
@@ -711,7 +1067,18 @@ def verify_connector(
             env=env_vars,
         )
         if leg_err is not None:
-            return VerificationResult(False, leg_err, max_diff=max_diff)
+            return _fail_with_summary(
+                leg_err,
+                max_diff_val=max_diff,
+                max_pct_val=max_pct_error,
+                mean_pct_val=mean_pct_error,
+                matched_val=matched_values if total_values > 0 else None,
+                total_val=total_values if total_values > 0 else None,
+                modern_elapsed=modern_avg,
+                sandbox_val=used_backend,
+                runs_val=benchmark_runs,
+                zero_ref_count=zero_ref_nonzero_total,
+            )
         if leg_backend is not None:
             used_backend = leg_backend
 
@@ -728,19 +1095,53 @@ def verify_connector(
             f"(runs={benchmark_runs}; legacy_run_cmd not set{sandbox_suffix})"
         )
 
-    return VerificationResult(
+    summary_block = _format_comparison_summary(
         passed=True,
-        message=f"{msg}\n{speed_line}",
+        atol=atol,
+        rtol=rtol,
+        max_diff=max_diff,
+        max_pct_error=max_pct_error,
+        mean_pct_error=mean_pct_error,
+        matched_values=matched_values if total_values > 0 else None,
+        total_values=total_values if total_values > 0 else None,
+        legacy_avg=legacy_avg,
+        modern_avg=modern_avg,
+        benchmark_runs=benchmark_runs,
+        sandbox_backend=used_backend,
+        legacy_configured=bool(legacy_cmd),
+        zero_ref_nonzero_count=zero_ref_nonzero_total,
+    )
+
+    res = VerificationResult(
+        passed=True,
+        message=f"{msg}\n{speed_line}\n\n{summary_block}",
         max_diff=max_diff,
         legacy_avg_seconds=legacy_avg,
         modern_avg_seconds=modern_avg,
+        max_pct_error=max_pct_error,
+        mean_pct_error=mean_pct_error,
+        matched_values=matched_values if total_values > 0 else None,
+        total_values=total_values if total_values > 0 else None,
+        sandbox_backend=used_backend,
+        benchmark_runs=benchmark_runs,
     )
+    _persist_project_benchmark_report(
+        res,
+        root=root,
+        project_name=proj_name,
+        connector_path=connector_path,
+        legacy_path=legacy_path,
+    )
+    return res
 
 
 def main(argv: list[str] | None = None) -> int:
     raw_args = sys.argv[1:] if argv is None else argv
     if not raw_args:
-        print("Usage: python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] <path/to/connector.yaml>")
+        print(
+            "Usage: python tools/verify.py [--sandbox] [--sandbox-backend auto|docker|podman|wsl] "
+            "[--json] [--report <path>] <path/to/connector.yaml>"
+        )
         return 1
 
     parser = argparse.ArgumentParser(
@@ -759,15 +1160,57 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Explicit sandbox backend (implies --sandbox)",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit structured verification, benchmark speedup, and percentage-error metrics as JSON.",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Optional path inside workspace to write the JSON benchmark and error report.",
+    )
 
     try:
         parsed = parser.parse_args(raw_args)
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else 1
 
+    conn_path = Path(parsed.connector_path)
     sandbox_backend = parsed.sandbox_backend if parsed.sandbox_backend is not None else ("auto" if parsed.sandbox else None)
-    result = verify_connector(Path(parsed.connector_path), sandbox_backend=sandbox_backend)
-    print(result.message)
+    result = verify_connector(conn_path, sandbox_backend=sandbox_backend)
+
+    proj_name: str | None = None
+    legacy_path: Path | None = None
+    if conn_path.is_file():
+        try:
+            cfg = yaml.safe_load(conn_path.read_text(encoding="utf-8"))
+            if isinstance(cfg, dict) and isinstance(cfg.get("project"), dict):
+                proj_name = str(cfg["project"].get("name", "")).strip() or None
+                raw_leg = str(cfg["project"].get("legacy_path", "")).strip()
+                if raw_leg:
+                    legacy_path = _resolve_path(raw_leg, Path.cwd())
+        except (OSError, yaml.YAMLError):
+            pass
+
+    payload = result_to_dict(result, project_name=proj_name, connector_path=conn_path)
+    if parsed.report is not None:
+        report_target = _resolve_path(str(parsed.report), Path.cwd()).resolve()
+        ws_root = Path.cwd().resolve()
+        if legacy_path is not None and (report_target == legacy_path or report_target.is_relative_to(legacy_path)):
+            print(f"FAIL: Refusing to write report inside read-only legacy_path: {report_target}")
+            return 1
+        if report_target != ws_root and not report_target.is_relative_to(ws_root):
+            print(f"FAIL: Report output path must live inside workspace: {report_target}")
+            return 1
+        report_target.parent.mkdir(parents=True, exist_ok=True)
+        report_target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    if parsed.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(result.message)
     return 0 if result.passed else 1
 
 

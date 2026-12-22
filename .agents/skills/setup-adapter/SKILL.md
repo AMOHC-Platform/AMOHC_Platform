@@ -36,7 +36,7 @@ Walk the engineer through `onboarding_questions` using concise **interactive mul
    * Present `recommended_build_cmd` and `recommended_run_cmd` (including detected `mpirun`, OpenMP `env`, or Slurm hints) as options alongside custom/scheduler commands.
 3. **Popup 3 — Tolerances & Sandbox (`tolerances`, `sandbox_mode`):**
    * Present `recommended_tolerances` (`1.0e-6` or `1.0e-5` for parallel reductions—always formatted with a decimal float like `1.0e-6`, never `1e-6`).
-   * Present the actually available `recommended_sandbox` first (`docker` with pre-bundled MPI/FFTW3/BLAS/LAPACK/CMake/SciPy & zero `sudo` when daemon runs, or `wsl` bridge / native host). If `environment_blockers` exist for the user's chosen setup, show the exact single-shot `setup_commands` (or `work/<project>/setup_env.sh`) **once** instead of running iterative trial-and-error installs.
+   * Present the actually available `recommended_sandbox` first (`docker` or rootless `podman` with pre-bundled MPI/FFTW3/BLAS/LAPACK/CMake/SciPy & auto-build on first run, `wsl` bridge on Windows, or native host toolchain directly on Linux/macOS without Docker). If `environment_blockers` exist for the user's chosen setup, show the exact single-shot `setup_commands` (or `work/<project>/setup_env.sh`) **once** instead of running iterative trial-and-error installs.
 
 ## 3. Draft `connector.yaml` and Initialize `progress.md`
 1. Only after the engineer selects their choices, draft from `connectors/_template/connector.yaml` and `connectors/_template/progress_template.md`:

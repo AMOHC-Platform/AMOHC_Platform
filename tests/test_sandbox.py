@@ -276,3 +276,53 @@ def test_sandbox_exposes_amohc_legacy_dir_and_stages_safely(tmp_path: Path, monk
     assert err is None and res is not None
     assert "AMOHC_LEGACY_DIR" in (captured.get("env") or {})
 
+
+def test_linux_podman_keep_id_daemon_check_and_missing_image_autobuild(monkeypatch, tmp_path: Path) -> None:
+    """Linux/macOS fixes: daemon check, rootless podman --userns=keep-id, and auto-build on missing image."""
+    # 1. Stopped daemon with CLI present raises actionable message
+    monkeypatch.setattr(sandbox_run.shutil, "which", lambda eng: "/usr/bin/docker" if eng == "docker" else None)
+    monkeypatch.setattr(
+        sandbox_run.subprocess,
+        "run",
+        lambda *_a, **_kw: subprocess.CompletedProcess([], 1, "", "Cannot connect to the Docker daemon"),
+    )
+    assert sandbox_run._docker_like_available("docker") is False
+    with pytest.raises(RuntimeError, match="daemon/service is not running"):
+        sandbox_run.resolve_backend("docker")
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sandbox_run, "_wsl_distro_available", lambda: False)
+    with pytest.raises(RuntimeError, match="omit --sandbox"):
+        sandbox_run.resolve_backend("auto")
+
+    # 2. Rootless Podman on Linux adds --userns=keep-id and temp env vars
+    monkeypatch.setattr(sandbox_run, "_container_user_spec", lambda: "1001:1001")
+    pod_cmd = sandbox_run.build_container_command("podman", "./app", workspace_root=tmp_path, working_dir=tmp_path)
+    assert "--userns=keep-id" in pod_cmd
+    assert "TMPDIR=/tmp" in pod_cmd
+    assert "OMPI_MCA_orte_tmpdir_base=/tmp" in pod_cmd
+
+    # 3. Auto-builds DEFAULT_IMAGE when container run reports missing local image
+    (tmp_path / "docker").mkdir()
+    (tmp_path / "docker" / "Dockerfile.sandbox").write_text("FROM python:3.12-slim\n", encoding="utf-8")
+    monkeypatch.setattr(sandbox_run, "resolve_backend", lambda *_a, **_kw: "docker")
+
+    attempts = {"run": 0, "build": 0}
+
+    def fake_build(_ws, *, engine="docker", image=sandbox_run.DEFAULT_IMAGE, dockerfile=None):
+        attempts["build"] += 1
+        return subprocess.CompletedProcess([engine, "build"], 0, "built", "")
+
+    def fake_run(argv, **_kw):
+        attempts["run"] += 1
+        if attempts["run"] == 1:
+            return subprocess.CompletedProcess(argv, 125, "", "Unable to find image 'amohc-sandbox:latest' locally")
+        return subprocess.CompletedProcess(argv, 0, "ok\n", "")
+
+    monkeypatch.setattr(sandbox_run, "build_image", fake_build)
+    monkeypatch.setattr(sandbox_run.subprocess, "run", fake_run)
+    res = sandbox_run.run_in_sandbox("echo ok", workspace_root=tmp_path, backend="docker")
+    assert res.returncode == 0
+    assert attempts == {"run": 2, "build": 1}
+
+

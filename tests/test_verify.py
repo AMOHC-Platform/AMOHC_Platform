@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -529,3 +530,69 @@ def test_submit_cmd_wrapper_and_multifile_extractor_cmd(tmp_path: Path) -> None:
     result = verify_connector(connector, base_dir=tmp_path)
     assert result.passed is True
     assert (work_dir / "submitted.flag").is_file()
+
+
+def test_percentage_error_comparison_json_report_and_work_persistence(tmp_path: Path, monkeypatch, capsys) -> None:
+    """verify.py reports max/mean % error, comparison summary on PASS and FAIL, JSON, and persists work report."""
+    # 1. Exact PASS within tolerance with nonzero tiny drift -> verifies % error math & persisted work/<proj>/benchmark_report.json
+    pass_ws = tmp_path / "ws_pass"
+    work_dir = pass_ws / "work" / "verify_test"
+    work_dir.mkdir(parents=True)
+    conn_pass = _make_connector(
+        pass_ws,
+        golden_text="100.0 200.0\n",
+        modern_script_body="print('100.00001 200.0')\n",
+        legacy_script_body="print('100.0 200.0')\n",
+        atol=1.0e-4,
+        rtol=1.0e-4,
+    )
+    monkeypatch.chdir(pass_ws)
+    assert main(["--json", "--report", "work/verify_test/custom_report.json", str(conn_pass)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["passed"] is True
+    assert payload["max_pct_error"] == pytest.approx(1.0e-5, rel=1.0e-4)
+    assert payload["mean_pct_error"] == pytest.approx(5.0e-6, rel=1.0e-4)
+    assert payload["matched_values"] == 2
+    assert payload["total_values"] == 2
+    assert "BENCHMARK & ERROR COMPARISON (Legacy vs. Modernized)" in payload["message"]
+    assert "Modern % Error" in payload["message"]
+    assert (work_dir / "benchmark_report.json").is_file()
+    assert (work_dir / "custom_report.json").is_file()
+
+    # 2. FAIL value mismatch -> reports failing index % error + max/mean % error + comparison block
+    fail_ws = tmp_path / "ws_fail"
+    fail_ws.mkdir()
+    conn_fail = _make_connector(
+        fail_ws,
+        golden_text="10.0 20.0\n",
+        modern_script_body="print('10.0 25.0')\n",
+        legacy_script_body="print('10.0 20.0')\n",
+        atol=1.0e-6,
+        rtol=1.0e-6,
+    )
+    monkeypatch.chdir(fail_ws)
+    assert main([str(conn_fail)]) == 1
+    fail_out = capsys.readouterr().out
+    assert "pct_error=25.0000%" in fail_out
+    assert "BENCHMARK & ERROR COMPARISON (Legacy vs. Modernized)" in fail_out
+    assert "max=25.0000%, mean=12.5000%" in fail_out
+
+    # 3. Zero-reference mismatch -> handles expected=0 without emitting NaN/Inf tokens
+    zero_ws = tmp_path / "ws_zero"
+    zero_ws.mkdir()
+    conn_zero = _make_connector(
+        zero_ws,
+        golden_text="0.0 10.0\n",
+        modern_script_body="print('1.0 10.0')\n",
+        legacy_script_body="print('0.0 10.0')\n",
+        atol=1.0e-6,
+        rtol=1.0e-6,
+    )
+    zero_res = verify_connector(conn_zero, base_dir=zero_ws)
+    assert zero_res.passed is False
+    assert "N/A (expected=0)" in zero_res.message
+    assert zero_res.max_pct_error is None
+
+    # 4. Report path guard refuses writing inside legacy_path
+    assert main(["--report", str(fail_ws / "legacy.py"), str(conn_fail)]) == 1
+    assert "read-only legacy_path" in capsys.readouterr().out.lower()

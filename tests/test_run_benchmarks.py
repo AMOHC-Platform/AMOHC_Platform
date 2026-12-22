@@ -214,6 +214,8 @@ def test_cli_json_filter_and_sandbox_forwarding(tmp_path: Path, monkeypatch, cap
             max_diff=0.0 if not is_planted else 1.0,
             legacy_avg_seconds=0.1 if not is_planted else None,
             modern_avg_seconds=0.2 if not is_planted else None,
+            max_pct_error=0.0 if not is_planted else 50.0,
+            mean_pct_error=0.0 if not is_planted else 25.0,
         )
 
     monkeypatch.setattr(run_benchmarks, "verify_connector", fake_verify)
@@ -227,6 +229,15 @@ def test_cli_json_filter_and_sandbox_forwarding(tmp_path: Path, monkeypatch, cap
     assert payload["passed"] is True
     assert payload["sandbox_backend"] == "wsl"
     assert [case["case_id"] for case in payload["cases"]] == ["alpha", "alpha_planted_bug"]
+    assert payload["cases"][0]["max_pct_error"] == 0.0
+    assert payload["cases"][0]["speedup"] == 0.5
+    assert payload["cases"][1]["max_pct_error"] == 50.0
+
+    report = run_benchmarks.format_suite_report(
+        run_benchmarks.run_benchmark_suite(base_dir=tmp_path, sandbox_backend="wsl", only_benchmarks={"alpha"})
+    )
+    assert "pct_err=0.0000%" in report
+    assert "pct_err=50.0000%" in report
 
     missing_code = run_benchmarks.main(["--benchmark", "nonexistent"])
     assert missing_code == 1

@@ -22,5 +22,6 @@ Independently verify converted modern code against trusted golden outputs, enfor
 * `tools/check_lesson.py`
 
 ## Handoff
-* On **`PASS`:** Mark task `verified` and record legacy vs. modern speeds in `progress.md`.
-* On **`FAIL`:** Report exact failure details back to the **`Porter`** role (or `Manager`) to fix the **modern code** and re-run.
+* Always display the **Legacy vs. Modernized Benchmark & Error Comparison** (`Legacy Avg (s)`, `Modernized Avg (s)`, `Speedup`, `Max Abs Error`, and **`Max / Mean % Error`**) directly to the engineer after every run and at project completion.
+* On **`PASS`:** Mark task `verified` and record legacy vs. modern speeds plus `% error` in `progress.md` (and `benchmark_report.json` when present).
+* On **`FAIL`:** Report exact failure reason and **modernized `% error`** (`max_pct_error` / failing index `% error`) back to the engineer and **`Porter`** role (or `Manager`) to fix the **modern code** and re-run.

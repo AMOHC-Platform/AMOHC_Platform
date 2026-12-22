@@ -258,11 +258,17 @@ def build_onboarding_recommendations(
     fallback_backend = "wsl"
     if env_probe:
         sandbox_backend = str(env_probe.get("recommended_sandbox_backend") or "docker")
-        fallback_backend = "docker" if sandbox_backend == "wsl" else "wsl"
-        sandbox_reason = (
-            f"Probed live toolchain: `{sandbox_backend}` is available on this machine "
-            "(legacy_path remains strictly read-only)."
-        )
+        fallback_backend = "docker" if sandbox_backend in ("wsl", "local") else "wsl"
+        if sandbox_backend == "local":
+            sandbox_reason = (
+                "Probed live host: Linux/macOS native compilers are usable directly without Docker/Podman "
+                "(omit --sandbox; project.legacy_path stays strictly read-only)."
+            )
+        else:
+            sandbox_reason = (
+                f"Probed live toolchain: `{sandbox_backend}` is available on this machine "
+                "(legacy_path remains strictly read-only)."
+            )
     else:
         sandbox_backend = "docker" if needs_compiled_sandbox else "auto"
         sandbox_reason = (
@@ -379,6 +385,7 @@ def build_onboarding_recommendations(
         },
     ]
 
+    use_sandbox_flag = sandbox_backend != "local"
     return {
         "recommended_name": proj_name,
         "recommended_target_language": "python",
@@ -390,10 +397,10 @@ def build_onboarding_recommendations(
         "recommended_env": rec_env,
         "recommended_slurm_script": rec_slurm,
         "recommended_sandbox": {
-            "recommended": True,
+            "recommended": use_sandbox_flag,
             "backend": sandbox_backend,
             "fallback_backend": fallback_backend,
-            "flag": "--sandbox",
+            "flag": "--sandbox" if use_sandbox_flag else "",
             "reason": sandbox_reason,
         },
         "recommended_tolerances": {
